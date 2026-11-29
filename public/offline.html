@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Inline · not running</title>
+  <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMiAzMiI+CiAgPHJlY3Qgd2lkdGg9IjMyIiBoZWlnaHQ9IjMyIiByeD0iOCIgZmlsbD0iIzE0MTQxNyIvPgogIDxyZWN0IHg9IjYiIHk9IjgiIHdpZHRoPSIyMCIgaGVpZ2h0PSIzIiByeD0iMS41IiBmaWxsPSIjNTU1NTVjIi8+CiAgPHJlY3QgeD0iNiIgeT0iMTQiIHdpZHRoPSIyMCIgaGVpZ2h0PSI1IiByeD0iMiIgZmlsbD0iIzdiOGNmZiIvPgogIDxyZWN0IHg9IjYiIHk9IjIyIiB3aWR0aD0iMTMiIGhlaWdodD0iMyIgcng9IjEuNSIgZmlsbD0iIzU1NTU1YyIvPgo8L3N2Zz4K">
+  <style>
+    :root { color-scheme: dark; --bg: #0a0a0b; --text: #ecebe6; --text-2: #b9b8b1; --muted: #7d7c77; --line: #2e2e33; --accent: #8c9cff; --accent-fill: #4453e8; }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      background: var(--bg); color: var(--text);
+      font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      display: flex; flex-direction: column;
+    }
+    header { height: 48px; display: flex; align-items: center; padding: 0 14px; border-bottom: 1px solid #232327; }
+    .brand { display: flex; align-items: center; gap: 7px; font-weight: 650; font-size: 16px; letter-spacing: -0.02em; }
+    .mark { width: 4px; height: 17px; border-radius: 2px; background: var(--accent); box-shadow: 0 0 12px rgba(110, 128, 255, 0.55); }
+    main { flex: 1; display: flex; align-items: center; justify-content: center; padding: 24px 16px; }
+    .box { max-width: 420px; width: 100%; text-align: center; }
+    h1 { font-size: 22px; font-weight: 650; letter-spacing: -0.02em; margin: 0 0 10px; }
+    p { color: var(--text-2); margin: 0 0 24px; }
+    .start {
+      display: inline-flex; align-items: center; gap: 10px; height: 40px; padding: 0 20px;
+      border-radius: 9px; background: var(--accent-fill); color: #fff; font-weight: 600; text-decoration: none;
+    }
+    .start:hover { filter: brightness(1.06); }
+    .alt { margin-top: 18px; font-size: 13px; color: var(--muted); }
+    .alt code { font: 12px ui-monospace, "SF Mono", Menlo, monospace; color: var(--text-2); background: #18181b; padding: 2px 6px; border-radius: 4px; }
+    .wait { margin-top: 28px; font: 12px ui-monospace, "SF Mono", Menlo, monospace; color: var(--muted); }
+    .wait::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-right: 8px; vertical-align: 1px; animation: pulse 1.2s infinite ease-in-out; }
+    @keyframes pulse { 50% { opacity: 0.2; } }
+  </style>
+</head>
+<body>
+  <header><div class="brand"><span class="mark"></span>Inline</div></header>
+  <main>
+    <div class="box">
+      <h1>Inline isn't running</h1>
+      <p>Start it and this page picks up right where you were.</p>
+      <a class="start" href="inline://start">Start Inline</a>
+      <div class="alt">or open Inline from your Applications folder</div>
+      <div class="wait" id="wait">Waiting for Inline…</div>
+    </div>
+  </main>
+  <script>
+    // Reload as soon as the server answers.
+    async function check() {
+      try {
+        const r = await fetch('/api/ping', { cache: 'no-store' });
+        if (r.ok) return location.reload();
+      } catch {}
+      setTimeout(check, 1000);
+    }
+    check();
+  </script>
+</body>
+</html>

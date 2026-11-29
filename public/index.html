@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Inline</title>
+  <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+  <link rel="icon" href="/favicon-32.png?v=2" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+  <link rel="stylesheet" href="/vendor/pdfjs/web/pdf_viewer.css">
+  <link rel="stylesheet" href="/vendor/katex/katex.min.css">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/onboarding.css">
+</head>
+<body>
+
+  <!-- ============================== LIBRARY -->
+  <section id="library" class="view" hidden>
+    <header class="topbar">
+      <div class="brand"><span class="mark"></span>Inline</div>
+      <nav id="crumbs" class="crumbs"></nav>
+      <div class="spacer"></div>
+      <input id="lib-search" class="field" type="search" placeholder="Search all papers" autocomplete="off">
+      <select id="sort" class="field" title="Sort">
+        <option value="recent">Recently read</option>
+        <option value="added">Date added</option>
+        <option value="title">Title</option>
+        <option value="year">Year</option>
+      </select>
+      <button id="new-folder" class="btn ghost" title="New folder in Local files">New folder</button>
+      <button id="add-pdf" class="btn">Add PDF</button>
+      <input type="file" id="file-input" accept="application/pdf,.pdf" multiple hidden>
+    </header>
+    <main class="lib-main">
+      <nav id="sidebar">
+        <div id="tree"></div>
+        <button id="settings" class="side-btn" title="AI, library, Notion and more">
+          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M18.84 10.11L21.06 10.42L21.06 13.58L18.84 13.89A7.1 7.1 0 0 1 18.18 15.5L19.53 17.29L17.29 19.53L15.5 18.18A7.1 7.1 0 0 1 13.89 18.84L13.58 21.06L10.42 21.06L10.11 18.84A7.1 7.1 0 0 1 8.5 18.18L6.71 19.53L4.47 17.29L5.82 15.5A7.1 7.1 0 0 1 5.16 13.89L2.94 13.58L2.94 10.42L5.16 10.11A7.1 7.1 0 0 1 5.82 8.5L4.47 6.71L6.71 4.47L8.5 5.82A7.1 7.1 0 0 1 10.11 5.16L10.42 2.94L13.58 2.94L13.89 5.16A7.1 7.1 0 0 1 15.5 5.82L17.29 4.47L19.53 6.71L18.18 8.5A7.1 7.1 0 0 1 18.84 10.11Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+          Settings
+        </button>
+        <button id="quit" class="quit" title="Stop the Inline server. Start it again from the Dock or the bookmark.">
+          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M12 4v7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M7.5 7.2a7 7 0 1 0 9 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          Quit Inline
+        </button>
+      </nav>
+      <div id="lib-content">
+        <div id="folders" class="folders"></div>
+        <div id="grid" class="grid"></div>
+      </div>
+    </main>
+    <div id="drop-overlay" hidden><div>Drop PDFs to add them here</div></div>
+  </section>
+
+  <!-- ============================== READER -->
+  <section id="reader" class="view" hidden>
+    <header class="topbar reader-bar">
+      <div class="bar-left">
+        <button id="back" class="btn ghost" title="Back to library (Esc)">← Library</button>
+        <div class="pager" title="Page">
+          <input id="page-input" class="field" inputmode="numeric" autocomplete="off" aria-label="Page number">
+          <span class="muted pg-sep">/</span><span id="page-count" class="muted">–</span>
+        </div>
+        <div class="seg">
+          <button id="zoom-out" title="Zoom out (−)">−</button>
+          <button id="zoom-fit" title="Fit width (0)">Fit</button>
+          <button id="zoom-in" title="Zoom in (+)">+</button>
+        </div>
+        <button id="invert" class="btn ghost icon" title="Dark pages (I)">◐</button>
+        <button id="find-open" class="btn ghost icon" title="Find in paper (⌘F)" aria-label="Find in paper">
+          <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M10.4 10.4L14 14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <div class="doc-title"><span id="doc-title" contenteditable="plaintext-only" spellcheck="false" title="Click to rename"></span></div>
+      <div class="bar-right">
+        <a id="open-zotero" class="btn ghost" title="Show this item in Zotero" hidden>Zotero ↗</a>
+        <a id="open-source" class="btn ghost" target="_blank" rel="noopener noreferrer">Paper ↗</a>
+        <button id="copy-bibtex" class="btn ghost with-icon" title="Copy BibTeX">
+          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M10.5 3.5V3A1.5 1.5 0 0 0 9 1.5H4A1.5 1.5 0 0 0 2.5 3v6A1.5 1.5 0 0 0 4 10.5h1.5" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>BibTeX
+        </button>
+      </div>
+    </header>
+    <div class="reader-body">
+      <div id="viewer-wrap">
+        <div id="find-bar" role="search" hidden>
+          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M10.4 10.4L14 14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+          <input id="find-input" type="text" placeholder="Find in paper" autocomplete="off" spellcheck="false" aria-label="Find in paper">
+          <span id="find-count" aria-live="polite"></span>
+          <span class="fb-sep"></span>
+          <button id="find-prev" title="Previous (⇧↩)" aria-label="Previous match"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 10l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <button id="find-next" title="Next (↩)" aria-label="Next match"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <button id="find-close" title="Close (Esc)" aria-label="Close search"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+        </div>
+        <button id="back-pill" hidden title="Go back to where you were reading">← Back to p. <span></span></button>
+        <div id="viewer-container"><div id="viewer" class="pdfViewer"></div></div>
+      </div>
+      <div id="resizer" title="Drag to resize"></div>
+      <aside id="panel">
+        <div class="panel-main">
+          <div class="panel-inner">
+            <div class="panel-head"><span id="panel-title">Companion</span></div>
+            <div id="tab-companion" class="tab">
+              <form id="paper-ask" class="paper-ask">
+                <div class="ask-field">
+                  <span id="ask-chip" class="cmd-chip" hidden></span>
+                  <textarea rows="1" placeholder="Ask about this paper…"></textarea>
+                </div>
+                <div id="cmd-menu" class="menu cmd-menu" hidden></div>
+                <div class="ask-row">
+                  <span class="hint">Enter to ask · <kbd>/</kbd> commands</span>
+                  <div class="model-picker">
+                    <button type="button" id="model-btn" class="model-btn" title="Model for new answers">
+                      <span id="model-name"></span><span id="model-effort"></span><span id="model-web" class="web-ico" aria-hidden="true"></span>
+                    </button>
+                    <div id="model-menu" class="menu" hidden></div>
+                  </div>
+                </div>
+              </form>
+              <div id="threads-bar" class="threads-bar" hidden><span class="tb-count"></span><button type="button"></button></div>
+              <div id="threads"></div>
+              <div id="empty-hint" class="empty-hint">
+                <p>Select text in the paper.</p>
+                <p class="muted"><kbd>D</kbd> define · <kbd>E</kbd> explain · <kbd>R</kbd> reference · <kbd>A</kbd> ask</p>
+              </div>
+            </div>
+            <div id="tab-highlights" class="tab" hidden>
+              <div id="hl-list"></div>
+            </div>
+            <div id="tab-notes" class="tab" hidden>
+              <form id="memo-new" class="paper-ask">
+                <textarea rows="2" placeholder="Write a note…"></textarea>
+                <div class="ask-row"><span class="hint">Enter to save · Shift+Enter for a new line</span></div>
+              </form>
+              <div id="memo-list"></div>
+              <div id="notion-row" class="notion-row" hidden></div>
+              <div class="notes-foot">
+                <button type="button" id="open-notes-file" class="link-btn">Open notes file</button>
+                <span class="muted notes-auto">Everything here syncs automatically</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <nav class="rail" aria-label="Sidebar">
+          <button id="panel-toggle" class="rail-btn" data-tip="Collapse sidebar" aria-label="Collapse sidebar" aria-expanded="true">
+            <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M12 3.5v13" stroke="currentColor" stroke-width="1.4"/><path class="pt-fill" d="M12 4.2h3.5a1.3 1.3 0 0 1 1.3 1.3v9a1.3 1.3 0 0 1-1.3 1.3H12z" fill="currentColor" opacity="0.35"/></svg>
+          </button>
+          <div class="rail-sep"></div>
+          <button class="rail-btn" data-tab="companion" data-tip="Companion" aria-label="Companion">
+            <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M4 4.5h12a1.5 1.5 0 0 1 1.5 1.5v6.5a1.5 1.5 0 0 1-1.5 1.5H9l-3.5 3v-3H4a1.5 1.5 0 0 1-1.5-1.5V6A1.5 1.5 0 0 1 4 4.5z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M10 6.6l.75 1.65 1.65.75-1.65.75L10 11.4l-.75-1.65L7.6 9l1.65-.75z" fill="currentColor"/></svg>
+          </button>
+          <button class="rail-btn" data-tab="highlights" data-tip="Highlights" aria-label="Highlights">
+            <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M12.6 3.4l4 4-7.1 7.1-4-4z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M5.5 10.5l4 4-1.6 1.6H4.9l-1-1v-3z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M2.5 17.5h6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+            <span id="hl-count" class="rail-count"></span>
+          </button>
+          <button class="rail-btn" data-tab="notes" data-tip="Notes" aria-label="Notes">
+            <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M5 2.5h7l3.5 3.5v10A1.5 1.5 0 0 1 14 17.5H5A1.5 1.5 0 0 1 3.5 16V4A1.5 1.5 0 0 1 5 2.5z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M12 2.5V6h3.5M6.5 10h7M6.5 13h5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </nav>
+      </aside>
+    </div>
+
+    <div id="sel-toolbar" hidden>
+      <button data-mode="highlight" title="Highlight (H)"><span class="swatch"></span>Highlight</button>
+      <button data-mode="note" title="Add a note (N)"><kbd>N</kbd>Note</button>
+      <span class="tb-sep"></span>
+      <button data-mode="define"><kbd>D</kbd>Define</button>
+      <button data-mode="explain"><kbd>E</kbd>Explain</button>
+      <button data-mode="cite"><kbd>R</kbd>Reference</button>
+      <button data-mode="ask"><kbd>A</kbd>Ask…</button>
+      <span class="tb-sep"></span>
+      <button data-mode="search" title="Search the web for this in a new tab (S)"><kbd>S</kbd>Search ↗</button>
+    </div>
+  </section>
+
+  <div id="stopped" hidden>
+    <div class="box">
+      <div class="st-mark"></div>
+      <h1>Inline is stopped</h1>
+      <p>Start it again whenever you need it. This page will pick up right where you were.</p>
+      <a class="start" href="inline://start">Start Inline</a>
+      <div class="alt">or click <b>Inline</b> in your Dock</div>
+      <div class="wait">Waiting for Inline…</div>
+    </div>
+  </div>
+  <div id="card-menu" class="menu ctx-menu" role="menu" hidden>
+    <button type="button" class="mi" data-act="source" role="menuitem"><span class="mi-name">Go to Paper</span><span class="mi-end">↗</span></button>
+    <button type="button" class="mi" data-act="bibtex" role="menuitem"><span class="mi-name">Copy BibTeX</span></button>
+  </div>
+  <div id="toast" hidden></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

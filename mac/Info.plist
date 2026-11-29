@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleExecutable</key>
+	<string>Inline</string>
+	<key>CFBundleIconFile</key>
+	<string>Inline</string>
+	<key>CFBundleIdentifier</key>
+	<string>app.inline.Inline</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>Inline</string>
+	<key>CFBundleDisplayName</key>
+	<string>Inline</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>__VERSION__</string>
+	<key>CFBundleVersion</key>
+	<string>__BUILD__</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>app.inline.Inline</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>inline</string>
+			</array>
+		</dict>
+	</array>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.education</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>13.5</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSPrincipalClass</key>
+	<string>NSApplication</string>
+	<key>NSSupportsAutomaticTermination</key>
+	<false/>
+	<key>NSSupportsSuddenTermination</key>
+	<false/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>Inline reads the PDFs in your papers folder and saves your notes there.</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>Inline reads PDFs you keep on your Desktop when they are in your papers folder.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>Inline reads PDFs from your Downloads folder when you add them to your library.</string>
+	<key>NSHumanReadableCopyright</key>
+	<string>Runs locally on your Mac.</string>
+</dict>
+</plist>

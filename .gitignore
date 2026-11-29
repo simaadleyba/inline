@@ -1,0 +1,11 @@
+node_modules/
+data/
+config.json
+notes/
+library/
+dist/
+.build/
+.DS_Store
+settings.json
+secrets.json
+cache/
