@@ -700,47 +700,168 @@ function libraryPanel(el, c) {
 }
 
 // ------------------------------------------------------------ panel: Notion
+//
+// Two parts, because the two things Notion asks for are easy to confuse:
+//   1. the key   — an API token ("Internal Integration Secret" on older
+//                  screens) made on Notion's developer page;
+//   2. the page  — an ordinary page in the reader's own Notion that the key is
+//                  connected to. Not the developer page where the key lives.
+// Wording follows Notion's docs (Nov 2026): developers.notion.com/guides/get-started/internal-connections
 
+const NOTION_DEV_URL = 'https://app.notion.com/developers/connections';
 const NOTION_ERR = {
-  bad_token: "Notion didn't accept that secret. Copy the Internal Integration Secret again from your integration's page.",
-  bad_link: "That doesn't look like a Notion page link. Open the page in Notion, click Share → Copy link, and paste it here.",
-  not_shared: "The integration can't see that page yet. On the page, click ••• → Connections and add your integration, then try again.",
+  bad_token: "Notion didn't accept that key. Open your connection on Notion's developer page, go to the Configuration tab and copy the API token again. Copy all of it; it starts with ntn_.",
+  link_in_token: "That's a link, not the key. The key is a long code that starts with ntn_. It's on your connection's Configuration tab, labelled API token (step 3).",
+  token_in_link: "That's your Notion key, not a page link. The key went in the previous step. Here, paste the link of your reading-notes page (Share → Copy link).",
+  integration_link: "That's the link to your Notion key's settings page. Paste the link of the page where your notes should go: open that page in Notion, then Share → Copy link (step 3).",
+  database_link: "That's a database, not a page. Create a normal page (e.g. “Reading notes”) and paste its link.",
+  bad_link: "That doesn't look like a link to a Notion page. Open your reading-notes page in Notion, click Share → Copy link, and paste it here.",
+  no_link: 'Paste the link to your reading-notes page.',
+  not_shared: "Your key works, but it can't see that page yet. On the page in Notion, click ••• (top right) → Connections → + Add connection, choose the connection you made for Inline, and confirm. Then click Connect again. If it's already listed there, check that the page is in the same workspace as the connection.",
   network: "Couldn't reach Notion. Check your internet connection and try again.",
 };
-const NOTION_FIELD = { bad_token: 'ob-ntoken', bad_link: 'ob-nlink', not_shared: 'ob-nlink' };
 const OBSIDIAN = '<p class="ob-note">Obsidian integration is coming soon.</p>';
+
+// Schematic illustrations of the moments people get lost at. Generic shapes,
+// not Notion's look: a gray window, the thing to click outlined in the accent.
+const ill = (label, h, body) =>
+  `<figure class="ob-ill"><svg viewBox="0 0 320 ${h}" role="img" aria-label="${esc(label)}">${body}</svg></figure>`;
+const win = (h, addr) => `
+  <rect class="i-win" x="0.5" y="0.5" width="319" height="${h - 1}" rx="8"/>
+  <path class="i-bar" d="M8.5 .5h303a8 8 0 0 1 8 8V22H.5V8.5a8 8 0 0 1 8-8z"/>
+  <circle class="i-dot" cx="12" cy="11.5" r="2.5"/><circle class="i-dot" cx="20" cy="11.5" r="2.5"/><circle class="i-dot" cx="28" cy="11.5" r="2.5"/>
+  <rect class="i-addr" x="40" y="5" width="240" height="13" rx="3"/>
+  <text class="i-mono" x="47" y="14.5">${addr}</text>`;
+const badge = (x, y, n) => `<circle class="i-num" cx="${x}" cy="${y}" r="7"/><text class="i-numt" x="${x}" y="${y + 3.2}" text-anchor="middle">${n}</text>`;
+
+const ILL_KEY = ill('Notion developer page: Configuration tab, with the API token field highlighted', 132, `${win(132, 'app.notion.com/developers/connections/…')}
+  <text class="i-h" x="16" y="44">Inline</text>
+  <text class="i-t on" x="16" y="64">Configuration</text><rect class="i-ul" x="16" y="68" width="66" height="2" rx="1"/>
+  <text class="i-t" x="98" y="64">Content access</text>
+  <line class="i-sep" x1="12" y1="70.5" x2="308" y2="70.5"/>
+  <text class="i-t" x="16" y="88">API token</text>
+  <rect class="i-hi" x="14" y="94" width="292" height="24" rx="5"/>
+  <text class="i-mono hi" x="24" y="110">ntn_••••••••••••••••••••</text>
+  <rect class="i-btn" x="214" y="99" width="40" height="14" rx="3"/><text class="i-s" x="234" y="109" text-anchor="middle">Show</text>
+  <rect class="i-btn" x="258" y="99" width="40" height="14" rx="3"/><text class="i-s" x="278" y="109" text-anchor="middle">Copy</text>`);
+
+const pageBody = `
+  <text class="i-h big" x="16" y="52">Reading notes</text>
+  <rect class="i-sk" x="16" y="64" width="120" height="5" rx="2.5"/>
+  <rect class="i-sk" x="16" y="76" width="96" height="5" rx="2.5"/>`;
+
+const ILL_CONNECT = ill('Your Notion page: the ••• menu, then Connections, then + Add connection', 160, `${win(160, 'notion.so/Reading-notes-…')}
+  <text class="i-t" x="248" y="39">Share</text>
+  <rect class="i-hi" x="280" y="28" width="28" height="15" rx="4"/><text class="i-t hi" x="294" y="39" text-anchor="middle">•••</text>
+  ${pageBody}
+  <rect class="i-menu" x="132" y="50" width="108" height="72" rx="6"/>
+  <rect class="i-sk" x="142" y="61" width="62" height="5" rx="2.5"/>
+  <rect class="i-sk" x="142" y="73" width="74" height="5" rx="2.5"/>
+  <rect class="i-hi" x="138" y="84" width="96" height="18" rx="4"/><text class="i-t hi" x="145" y="97">Connections</text><text class="i-t hi" x="227" y="97" text-anchor="end">›</text>
+  <rect class="i-sk" x="142" y="110" width="40" height="5" rx="2.5"/>
+  <rect class="i-menu" x="200" y="106" width="112" height="46" rx="6"/>
+  <rect class="i-hi" x="205" y="111" width="102" height="17" rx="4"/><text class="i-t hi" x="212" y="123">+ Add connection</text>
+  <text class="i-s" x="212" y="143">Inline</text>
+  ${badge(300, 22, 1)}${badge(127, 93, 2)}${badge(194, 120, 3)}`);
+
+const ILL_SHARE = ill('Your Notion page: Share, then Copy link', 132, `${win(132, 'notion.so/Reading-notes-…')}
+  <rect class="i-hi" x="240" y="28" width="36" height="15" rx="4"/><text class="i-t hi" x="258" y="39" text-anchor="middle">Share</text>
+  <text class="i-t" x="294" y="39" text-anchor="middle">•••</text>
+  ${pageBody}
+  <rect class="i-menu" x="150" y="50" width="160" height="70" rx="6"/>
+  <rect class="i-field" x="160" y="60" width="140" height="16" rx="4"/>
+  <rect class="i-sk" x="166" y="66" width="70" height="4" rx="2"/>
+  <rect class="i-sk" x="160" y="86" width="80" height="5" rx="2.5"/>
+  <rect class="i-hi" x="232" y="96" width="68" height="17" rx="4"/><text class="i-t hi" x="266" y="108" text-anchor="middle">Copy link</text>
+  ${badge(231, 35.5, 1)}${badge(224, 104.5, 2)}`);
+
+const TREE = `<div class="ob-tree" aria-hidden="true">
+    <div class="ob-tree-root">Reading notes <span>your page</span></div>
+    <div class="ob-tree-kid">Attention Is All You Need <span>added by Inline</span></div>
+    <div class="ob-tree-kid">Deep Residual Learning <span>added by Inline</span></div>
+  </div>`;
+
+const LINK_EXAMPLES = `<div class="ob-links">
+    <div class="ob-link-ex ok"><span class="ob-mk">${ICON.check}</span><code>notion.so/Reading-notes-1a2b3c…</code><span class="ob-why">your page</span></div>
+    <div class="ob-link-ex no"><span class="ob-mk">${ICON.close}</span><code>…/developers/connections/…</code><span class="ob-why">key settings</span></div>
+    <div class="ob-link-ex no"><span class="ob-mk">${ICON.close}</span><code>…/profile/integrations/…</code><span class="ob-why">key settings</span></div>
+  </div>`;
 
 function notionPanel(el, c) {
   const settingsMode = c.mode === 'settings';
-  let state = settingsMode ? 'form' : 'intro';
+  const keepKey = settingsMode && !!S?.notion?.configured; // a key is saved: it may be left empty
+  let state = settingsMode ? 'key' : 'intro';
+  let token = '';
+  let link = '';
+  let err = '';
+  let errField = '';
   let title = '';
   let pageUrl = '';
-  c.onBack = () => { if (state === 'intro') return false; state = 'intro'; render(); return true; };
+  const set = (s, o = {}) => { state = s; err = o.err || ''; errField = o.field || ''; render(); };
+  c.onBack = () => {
+    if (state === 'intro') return false;
+    set(state === 'page' ? 'key' : 'intro');
+    return true;
+  };
+
+  const head = (t) => (settingsMode ? `<h3 class="ob-sh">${t}</h3>` : `<h2 class="ob-h">${t}</h2>`);
+  const parts = (n) => `<div class="ob-parts" role="list" aria-label="Part ${n} of 2">
+      ${n === 2 ? '<button type="button" class="ob-part past" role="listitem" data-act="to-key">' : '<span class="ob-part on" role="listitem" aria-current="step">'}
+        <span class="ob-pn">${n === 2 ? ICON.check : '1'}</span>Notion key${n === 2 ? '</button>' : '</span>'}
+      <span class="ob-part-line"></span>
+      <span class="ob-part${n === 2 ? ' on' : ''}" role="listitem"${n === 2 ? ' aria-current="step"' : ''}><span class="ob-pn">2</span>Reading-notes page</span>
+    </div>`;
 
   const views = {
     intro: () => `
       <h2 class="ob-h">Notion <span class="ob-tag">Optional</span></h2>
       <p class="ob-lead">Inline can keep a Notion page for each paper with your highlights and notes, updated as you read.</p>
-      <div class="ob-choices">
+      <p class="ob-text">It takes about three minutes. Notion asks for two things: a <b>key</b> that lets Inline write to your Notion, and a <b>page</b> where the notes go.</p>
+      <div class="ob-choices" style="margin-top:20px">
         <button type="button" class="ob-btn primary" data-act="connect">Connect Notion</button>
         <button type="button" class="ob-btn" data-act="skip">Skip</button>
       </div>
       ${OBSIDIAN}`,
 
-    form: () => `
-      ${settingsMode ? '<h3 class="ob-sh">Connect Notion</h3>' : '<h2 class="ob-h">Connect Notion</h2>'}
+    key: () => `
+      ${parts(1)}
+      ${head('Notion key')}
+      <p class="ob-lead">A private key that lets Inline add pages to your Notion. Notion calls it an <b>API token</b> (older screens say <b>Internal Integration Secret</b>). It starts with <code>ntn_</code> and stays on this Mac.</p>
       <ol class="ob-steps">
-        <li>Create an internal integration at <a href="https://www.notion.so/profile/integrations" target="_blank" rel="noopener noreferrer">notion.so/profile/integrations</a> and copy its <b>Internal Integration Secret</b>.</li>
-        <li>Create a page for your notes, e.g. “Reading notes”. On that page click <b>•••</b> → <b>Connections</b> and add your integration.</li>
-        <li>Copy the page's link (Share → Copy link) and paste it below.</li>
+        <li>Open Notion's developer page: <a href="${NOTION_DEV_URL}" target="_blank" rel="noopener noreferrer">app.notion.com/developers/connections</a>
+          <span class="ob-hint">Opens in a new tab. Sign in with the Notion account your notes should go to.</span></li>
+        <li>Click <b>New connection</b>. Name it <b>Inline</b>, choose <b>API token</b> under <b>Authentication method</b>, then click <b>Create connection</b>.
+          <span class="ob-hint">Have more than one workspace? Switch to the right one in Notion's sidebar first. Only a workspace owner can do this; in your own workspace, that's you.</span></li>
+        <li>On the <b>Configuration</b> tab, copy the <b>API token</b>.${ILL_KEY}</li>
       </ol>
-      <form class="ob-form" data-form="notion" autocomplete="off">
-        <label class="ob-label" for="ob-ntoken">Integration secret</label>
-        <input id="ob-ntoken" class="ob-input ob-mono" type="password" placeholder="ntn_…" autocomplete="off" spellcheck="false">
+      <form class="ob-form" data-form="key" autocomplete="off" novalidate>
+        <label class="ob-label" for="ob-ntoken">Notion key${keepKey ? ' <span class="ob-opt">Optional</span>' : ''}</label>
+        <input id="ob-ntoken" class="ob-input ob-mono${errField === 'token' ? ' bad' : ''}" type="password" placeholder="ntn_…" autocomplete="off" spellcheck="false">
+        <span class="ob-hint">${keepKey ? 'Leave empty to keep the key you already saved.' : 'The page link comes in the next step.'}</span>
+        ${errBox(err)}
+        <div class="ob-actions"><button type="submit" class="ob-btn primary">Continue</button></div>
+      </form>`,
+
+    page: () => `
+      ${parts(2)}
+      ${head('Your reading-notes page')}
+      <p class="ob-lead">An ordinary page in your own Notion. Inline creates one sub-page inside it for each paper. It is <b>not</b> the developer page from the last step, just a page you make yourself, like any other note.</p>
+      ${TREE}
+      <ol class="ob-steps">
+        <li>In Notion, create a new page and call it something like <b>Reading notes</b>. It can stay empty.</li>
+        <li>Let your key use it: on that page, click <b>•••</b> in the top-right corner → <b>Connections</b> → <b>+ Add connection</b>, pick <b>Inline</b> (the connection you just made) and confirm.${ILL_CONNECT}
+          <span class="ob-hint">Or, on the developer page: your connection → <b>Content access</b> → <b>Edit access</b> → choose the page.</span></li>
+        <li>Copy the page's link: <b>Share</b> (top right) → <b>Copy link</b>.${ILL_SHARE}</li>
+      </ol>
+      <form class="ob-form" data-form="page" autocomplete="off" novalidate>
         <label class="ob-label" for="ob-nlink">Page link</label>
-        <input id="ob-nlink" class="ob-input" type="url" placeholder="https://www.notion.so/Reading-notes-…" autocomplete="off" spellcheck="false">
-        ${errBox()}
-        <div class="ob-actions"><button type="submit" class="ob-btn primary">Connect</button></div>
+        <input id="ob-nlink" class="ob-input${errField === 'page' ? ' bad' : ''}" type="url" placeholder="https://www.notion.so/Reading-notes-…" autocomplete="off" spellcheck="false">
+        ${LINK_EXAMPLES}
+        ${errBox(err)}
+        <div class="ob-actions">
+          ${settingsMode ? '<button type="button" class="ob-link quiet" data-act="to-key">Back</button><span class="ob-grow"></span>' : ''}
+          <button type="submit" class="ob-btn primary">Connect</button>
+        </div>
       </form>`,
 
     done: () => `
@@ -752,46 +873,79 @@ function notionPanel(el, c) {
       <div class="ob-actions"><button type="button" class="ob-btn primary" data-act="next">Continue</button></div>`,
   };
 
-  async function connect(form) {
-    const tokEl = form.querySelector('#ob-ntoken');
-    const linkEl = form.querySelector('#ob-nlink');
-    const token = tokEl.value.trim();
-    const page = linkEl.value.trim();
-    tokEl.classList.remove('bad');
-    linkEl.classList.remove('bad');
-    if (!token) { tokEl.classList.add('bad'); tokEl.focus(); return showErr(el, 'Paste the integration secret first.'); }
-    if (!page) { linkEl.classList.add('bad'); linkEl.focus(); return showErr(el, 'Paste the link to your Notion page.'); }
+  const message = (e) => NOTION_ERR[e.code] || e.message;
+
+  // Part 1: check the key on its own. With no page link the server checks
+  // just the key and answers no_link (bad_link from older servers) when it works.
+  async function checkKey(form) {
+    const input = form.querySelector('#ob-ntoken');
+    token = input.value.trim();
+    if (!token && keepKey) return set('page');
+    if (!token) return set('key', { err: 'Paste your Notion key first. It starts with ntn_.', field: 'token' });
+    const undo = busy(form.querySelector('[type=submit]'), 'Checking key…');
     showErr(el, '');
-    const undo = busy(form.querySelector('[type=submit]'), 'Checking…');
     try {
-      const r = await call('/api/settings/notion', 'POST', { token, page });
+      await call('/api/settings/notion', 'POST', { token, page: '' });
+      set('page'); // not expected, but the key is fine
+    } catch (e) {
+      if (ctx !== c) return;
+      if (e.code === 'no_link' || e.code === 'bad_link') return set('page');
+      undo();
+      set('key', { err: message(e), field: e.field === 'token' || e.code === 'bad_token' ? 'token' : '' });
+    }
+  }
+
+  // Part 2: the page, checked together with the key.
+  async function connect(form) {
+    const input = form.querySelector('#ob-nlink');
+    link = input.value.trim();
+    if (!link) return set('page', { err: NOTION_ERR.no_link, field: 'page' });
+    const undo = busy(form.querySelector('[type=submit]'), 'Connecting…');
+    showErr(el, '');
+    try {
+      const r = await call('/api/settings/notion', 'POST', token ? { token, page: link } : { page: link });
       title = r.notion?.pageTitle || r.pageTitle || '';
       pageUrl = r.notion?.pageUrl || r.pageUrl || '';
       if (settingsMode) return c.done();
-      state = 'done';
-      render();
+      set('done');
     } catch (e) {
+      if (ctx !== c) return;
       undo();
-      const bad = form.querySelector('#' + (e.field === 'token' ? 'ob-ntoken' : e.field === 'page' ? 'ob-nlink' : NOTION_FIELD[e.code] || ''));
-      bad?.classList.add('bad');
-      showErr(el, NOTION_ERR[e.code] || e.message);
-      bad?.focus();
+      // A key problem sends the reader back to part 1, with the message there.
+      if (e.field === 'token' || e.code === 'bad_token' || e.code === 'link_in_token') return set('key', { err: message(e), field: 'token' });
+      set('page', { err: message(e), field: e.code === 'network' ? '' : 'page' });
     }
   }
 
   el.onclick = (e) => {
     const b = e.target.closest('[data-act]');
     if (!b || b.disabled) return;
-    if (b.dataset.act === 'connect') { state = 'form'; render(); }
-    else if (b.dataset.act === 'skip' || b.dataset.act === 'next') c.next();
+    const act = b.dataset.act;
+    if (act === 'connect') set('key');
+    else if (act === 'to-key') set('key');
+    else if (act === 'skip' || act === 'next') c.next();
   };
   el.onsubmit = (e) => {
     e.preventDefault();
-    if (e.target.dataset.form === 'notion') connect(e.target);
+    if (e.target.dataset.form === 'key') checkKey(e.target);
+    else if (e.target.dataset.form === 'page') connect(e.target);
   };
 
   function render() {
     el.innerHTML = views[state]();
+    const tok = el.querySelector('#ob-ntoken');
+    const lnk = el.querySelector('#ob-nlink');
+    if (tok) tok.value = token;
+    if (lnk) lnk.value = link;
+    const bad = el.querySelector('.ob-input.bad');
+    if (err) {
+      // Keep the message and the field it is about in view.
+      if (bad) { bad.focus({ preventScroll: true }); bad.select?.(); }
+      el.querySelector('.ob-err')?.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    el.scrollTop = 0;
+    root?.scrollTo?.({ top: 0 }); // a new part starts at its top
     focusFirst(el);
   }
   render();
@@ -806,7 +960,7 @@ function notionSummary(el, c) {
     ${n.pageUrl ? `<p class="ob-text"><a href="${esc(n.pageUrl)}" target="_blank" rel="noopener noreferrer">Open in Notion ↗</a></p>` : ''}
     ${errBox()}
     <div class="ob-actions left">
-      <button type="button" class="ob-btn" data-act="change">Change page or secret</button>
+      <button type="button" class="ob-btn" data-act="change">Change page or key</button>
       <button type="button" class="ob-btn danger" data-act="disconnect">Disconnect</button>
     </div>
     ${OBSIDIAN}` : `

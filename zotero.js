@@ -108,6 +108,7 @@ export function loadZotero(cfg) {
   const papers = [];
   const byId = new Map();
   const seenParents = new Set();
+  const attachmentOf = new Map(); // PDF attachment itemID -> paper id (the PDF Inline shows)
   for (const r of rows) {
     if (deletedItems.has(r.aid) || (r.pid && deletedItems.has(r.pid))) continue;
     const itemID = r.pid || r.aid;
@@ -125,6 +126,7 @@ export function loadZotero(cfg) {
     const authors = lasts.length > 2 ? `${lasts[0]} et al.` : lasts.join(' & ');
     const year = (f.date || '').match(/\d{4}/)?.[0] || '';
     const key = r.pid ? r.pkey : r.akey;
+    attachmentOf.set(r.aid, `z${r.lib}-${key}`);
     const p = {
       id: `z${r.lib}-${key}`,
       source: 'zotero',
@@ -150,6 +152,7 @@ export function loadZotero(cfg) {
     papers.push(p);
     byId.set(p.id, p);
   }
+  const annotations = tableExists('itemAnnotations') ? loadAnnotations(all, attachmentOf, deletedItems) : new Map();
   db.close();
 
   // Counts (direct and including subcollections)
@@ -167,10 +170,50 @@ export function loadZotero(cfg) {
   };
   for (const c of collections) { c.count = deepSet(c.id).size; delete c._cid; }
 
-  const fresh = { stamp, dir, libraries, collections, papers, byId, children };
+  const fresh = { stamp, dir, libraries, collections, papers, byId, children, annotations };
   caches.set(dir, fresh);
-  console.log(`Zotero: ${papers.length} papers with PDFs, ${collections.length} collections`);
+  let nAnn = 0;
+  for (const l of annotations.values()) nAnn += l.length;
+  console.log(`Zotero: ${papers.length} papers with PDFs, ${collections.length} collections, ${nAnn} annotations`);
   return fresh;
+}
+
+// Zotero's own PDF annotations, per paper id, for the PDF attachment Inline
+// shows. Highlights, underlines and sticky notes only (image, ink and text-box
+// annotations are skipped). position.rects are PDF user-space points
+// [x1, y1, x2, y2] with the origin at the bottom left of the page.
+const ANNOTATION_TYPES = { 1: 'highlight', 2: 'note', 5: 'underline' };
+
+function loadAnnotations(all, attachmentOf, deletedItems) {
+  const out = new Map();
+  const rows = all(`SELECT a.itemID, a.parentItemID, a.type, a.text, a.comment, a.color, a.pageLabel, a.sortIndex, a.position,
+                           i.key, i.dateModified
+                    FROM itemAnnotations a JOIN items i ON i.itemID = a.itemID
+                    WHERE a.type IN (1, 2, 5)`);
+  for (const r of rows) {
+    const paperId = attachmentOf.get(r.parentItemID);
+    if (!paperId || deletedItems.has(r.itemID)) continue;
+    let pos;
+    try { pos = JSON.parse(r.position); } catch { continue; }
+    const rects = (Array.isArray(pos?.rects) ? pos.rects : [])
+      .filter((q) => Array.isArray(q) && q.length === 4 && q.every(Number.isFinite));
+    if (!Number.isInteger(pos?.pageIndex) || pos.pageIndex < 0 || !rects.length) continue;
+    if (!out.has(paperId)) out.set(paperId, []);
+    out.get(paperId).push({
+      key: r.key,
+      type: ANNOTATION_TYPES[r.type],
+      color: /^#[0-9a-f]{6}$/i.test(r.color || '') ? r.color.toLowerCase() : '#ffd400',
+      text: (r.text || '').trim(),
+      comment: (r.comment || '').trim(),
+      pageIndex: pos.pageIndex,
+      pageLabel: r.pageLabel || String(pos.pageIndex + 1),
+      rects,
+      sortIndex: r.sortIndex || '',
+      dateModified: r.dateModified || '',
+    });
+  }
+  for (const list of out.values()) list.sort((a, b) => (a.sortIndex < b.sortIndex ? -1 : a.sortIndex > b.sortIndex ? 1 : 0));
+  return out;
 }
 
 // "Biology / Reading group" for a collection id.

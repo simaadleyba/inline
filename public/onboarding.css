@@ -206,6 +206,71 @@ textarea.ob-input { height: auto; min-height: 74px; padding: 9px 12px; resize: v
 .ob-browser-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
 .ob-browser-row .ob-code { flex: 1; min-width: 0; margin-top: 0; }
 
+/* Notion: the two parts (key, then page) */
+.ob-parts { display: flex; align-items: center; gap: 8px; margin: 0 0 18px; font-size: 12.5px; }
+.ob-part {
+  display: inline-flex; align-items: center; gap: 7px; flex: none; padding: 0; border: 0; background: none;
+  color: var(--muted); font: inherit; white-space: nowrap;
+}
+.ob-part.on { color: var(--text); font-weight: 600; }
+.ob-part.past { color: var(--text-2); }
+button.ob-part:hover { color: var(--text); }
+button.ob-part:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+.ob-pn {
+  width: 20px; height: 20px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--line-2); background: var(--bg-3); font: 600 10.5px/1 var(--mono); color: var(--muted);
+}
+.ob-part.on .ob-pn { border-color: var(--accent-fill); background: var(--accent-fill); color: #fff; }
+.ob-part.past .ob-pn { border-color: transparent; background: var(--ob-ok-dim); color: var(--ob-ok); }
+.ob-part-line { flex: 1; min-width: 12px; max-width: 48px; height: 1px; background: var(--line-2); }
+.ob-grow { flex: 1; }
+
+/* Notion: schematic illustrations */
+.ob-ill { margin: 10px 0 2px; max-width: 340px; }
+.ob-ill svg { display: block; width: 100%; height: auto; }
+.ob-ill text { font: 10.5px var(--sans); fill: var(--text-2); }
+.ob-ill .i-win { fill: var(--bg); stroke: var(--line-2); }
+.ob-ill .i-bar { fill: var(--bg-3); }
+.ob-ill .i-dot { fill: var(--line-2); }
+.ob-ill .i-addr { fill: var(--bg-2); }
+.ob-ill .i-mono { font: 9.5px var(--mono); fill: var(--muted); }
+.ob-ill .i-h { font: 600 12px var(--sans); fill: var(--text); }
+.ob-ill .i-h.big { font-size: 15px; letter-spacing: -0.01em; }
+.ob-ill .i-t { fill: var(--muted); }
+.ob-ill .i-t.on { fill: var(--text); font-weight: 600; }
+.ob-ill .i-s { font-size: 9.5px; fill: var(--muted); }
+.ob-ill .i-ul { fill: var(--accent); }
+.ob-ill .i-sep { stroke: var(--line); }
+.ob-ill .i-sk { fill: var(--line-2); }
+.ob-ill .i-menu { fill: var(--bg-3); stroke: var(--line-2); }
+.ob-ill .i-field { fill: var(--bg); stroke: var(--line-2); }
+.ob-ill .i-btn { fill: var(--bg-3); stroke: var(--line-2); }
+.ob-ill .i-hi { fill: var(--accent-dim); stroke: var(--accent); stroke-width: 1.3; }
+.ob-ill .hi { fill: var(--text); font-weight: 600; }
+.ob-ill .i-mono.hi { fill: var(--text); font-weight: 400; }
+.ob-ill .i-num { fill: var(--accent-fill); }
+.ob-ill .i-numt { font: 600 9px var(--mono); fill: #fff; }
+
+/* Notion: where the notes end up */
+.ob-tree { margin: 0 0 18px; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--bg); font-size: 13px; }
+.ob-tree div { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.ob-tree span { flex: none; margin-left: auto; color: var(--muted); font-size: 11.5px; }
+.ob-tree-root { color: var(--text); font-weight: 600; }
+.ob-tree-kid { position: relative; margin-top: 5px; padding-left: 20px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ob-tree-kid::before { content: ""; position: absolute; left: 6px; top: -6px; width: 8px; height: 14px; border-left: 1px solid var(--line-2); border-bottom: 1px solid var(--line-2); border-bottom-left-radius: 3px; }
+.ob-tree-root span { color: var(--accent); }
+
+/* Notion: which link is the right one */
+.ob-links { margin-top: 10px; display: grid; gap: 5px; }
+.ob-link-ex { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12px; }
+.ob-link-ex code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; }
+.ob-link-ex.no code { color: var(--muted); text-decoration: line-through; text-decoration-color: rgba(226, 115, 95, 0.6); }
+.ob-why { flex: none; margin-left: auto; color: var(--muted); font-size: 11.5px; }
+.ob-mk { flex: none; width: 18px; height: 18px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center; }
+.ob-mk svg { width: 10px; height: 10px; }
+.ob-link-ex.ok .ob-mk { color: var(--ob-ok); background: var(--ob-ok-dim); }
+.ob-link-ex.no .ob-mk { color: var(--danger); background: rgba(226, 115, 95, 0.12); }
+
 @media (max-width: 560px) {
   .ob { padding: 16px; align-items: flex-start; }
   .ob-top { padding: 18px 20px 0; }
@@ -215,6 +280,7 @@ textarea.ob-input { height: auto; min-height: 74px; padding: 9px 12px; resize: v
   .ob-choices .ob-btn { flex: 1; }
   .ob-browser-row { flex-wrap: wrap; }
   .ob-browser-row .ob-btn { width: 100%; }
+  .ob-steps .ob-ill { margin-left: -34px; }
 }
 
 /* reader: an answer that failed because no AI is connected yet */

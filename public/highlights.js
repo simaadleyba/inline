@@ -13,8 +13,26 @@ let flash = [];            // rects briefly flashed (e.g. a reference entry afte
 let flashTimer = null;
 let flashStart = 0;
 const cites = new Map();   // page -> [{ rects, entry }] clickable in-text citations
+// Annotations made in Zotero on this PDF. Read-only: drawn in their Zotero
+// colors and listed after Inline's own, but edited and deleted in Zotero.
+// { id: 'z:KEY', key, type: highlight|underline|note, color, text, comment, page, rects (page fractions) }
+let zlist = [];
+let zSeq = 0;
+let zSig = '';
+let zLoadedAt = 0;
+let tip = null;
+let tipPinned = false;
 
 const NOTE_SVG = '<svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="M3 3.5h10v7H7l-3 2.5v-2.5H3z" fill="currentColor"/></svg>';
+// Zotero's sticky note: a square with a folded corner.
+const ZNOTE_SVG = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 3.5h13v8.5l-4.5 4.5H3.5z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M16.5 12H12v4.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>';
+const ZKIND = { highlight: 'Zotero', underline: 'Zotero · underline', note: 'Zotero · note' };
+const isZoteroPaper = (id) => /^z\d+-/.test(id || '');
+function zColors(hex) {
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || '') || [0, 'ff', 'd4', '00'];
+  const [r, g, b] = m.slice(1, 4).map((x) => parseInt(x, 16));
+  return `--zc:rgba(${r},${g},${b},0.4);--zcs:rgb(${r},${g},${b})`;
+}
 
 export function hlInit(opts) {
   ctx = opts;
@@ -25,8 +43,25 @@ export function hlInit(opts) {
   pop.addEventListener('mousedown', (e) => e.preventDefault());
   pop.addEventListener('click', onPopClick);
   ctx.container.addEventListener('click', onPageClick);
-  ctx.container.addEventListener('mousedown', (e) => { if (!pop.contains(e.target)) hidePop(); });
-  ctx.container.addEventListener('scroll', hidePop, { passive: true });
+  ctx.container.addEventListener('mousedown', (e) => {
+    if (!pop.contains(e.target)) hidePop();
+    if (!e.target.closest('.zn-marker')) hideTip();
+  });
+  ctx.container.addEventListener('scroll', () => { hidePop(); hideTip(); }, { passive: true });
+  tip = document.createElement('div');
+  tip.id = 'z-tip';
+  tip.hidden = true;
+  document.body.append(tip);
+  let hoverRaf = 0;
+  ctx.container.addEventListener('mousemove', (e) => {
+    if (hoverRaf || !zlist.length) return;
+    hoverRaf = requestAnimationFrame(() => { hoverRaf = 0; onZHover(e); });
+  });
+  ctx.container.addEventListener('mouseleave', () => { if (!tipPinned) hideTip(); });
+  // Back from Zotero: pick up annotations added or changed there.
+  const refresh = () => { if (paperId && isZoteroPaper(paperId) && Date.now() - zLoadedAt > 3000) loadZotero(paperId); };
+  addEventListener('focus', refresh);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
   $('hl-list').addEventListener('click', onListClick);
   $('hl-list').addEventListener('input', onListInput);
   $('hl-list').addEventListener('keydown', (e) => {
@@ -37,22 +72,58 @@ export function hlInit(opts) {
 
 export async function hlLoad(id) {
   paperId = id;
+  zlist = [];
+  zSig = '';
   list = (await api(`/api/papers/${id}/highlights`).catch(() => [])) || [];
   drawAll();
+  renderList();
+  if (isZoteroPaper(id)) loadZotero(id); // doesn't hold up opening the paper
+}
+
+// Zotero rects are PDF points (origin bottom left); turn them into fractions
+// of the page as shown, the same space Inline's own highlights use.
+async function loadZotero(id) {
+  const seq = ++zSeq;
+  zLoadedAt = Date.now();
+  const raw = await api(`/api/papers/${id}/zotero-annotations`).catch(() => null);
+  if (!Array.isArray(raw) || seq !== zSeq || paperId !== id) return;
+  const out = [];
+  for (const a of raw) {
+    const vp = await ctx.pageViewport(a.pageIndex + 1).catch(() => null);
+    if (seq !== zSeq || paperId !== id) return;
+    if (!vp) continue;
+    const page = a.pageIndex + 1;
+    const rects = a.rects.map((q) => {
+      const [x1, y1, x2, y2] = vp.convertToViewportRectangle(q);
+      const x = Math.min(x1, x2) / vp.width, y = Math.min(y1, y2) / vp.height;
+      return { page, x, y, w: Math.abs(x2 - x1) / vp.width, h: Math.abs(y2 - y1) / vp.height };
+    });
+    out.push({ ...a, id: 'z:' + a.key, page, rects });
+  }
+  const sig = JSON.stringify(out.map((z) => [z.key, z.color, z.text, z.comment, z.rects]));
+  if (sig === zSig) return;
+  const old = zlist;
+  zlist = out;
+  zSig = sig;
+  drawPages([...old, ...out].flatMap((z) => z.rects));
   renderList();
 }
 
 export function hlUnload() {
   flush();
   hidePop();
+  hideTip();
   paperId = null;
   list = [];
+  zlist = [];
+  zSig = '';
+  zSeq++;
   cites.clear();
   flash = [];
   renderList();
 }
 
-export const hlCount = () => list.length;
+export const hlCount = () => list.length + zlist.length;
 export function hlShown() { $('hl-list').querySelectorAll('.hlc-note').forEach(autosize); }
 
 // ------------------------------------------------------------ create
@@ -113,6 +184,19 @@ export function hlDrawPage(n) {
     pageEl.append(layer);
   }
   const parts = [];
+  // Zotero's first, so Inline's own highlights sit on top where they overlap.
+  for (const z of zlist) {
+    if (z.page !== n) continue;
+    const st = zColors(z.color);
+    const fl = z.id === flashId ? ' flash' : '';
+    if (z.type === 'note') {
+      const r = z.rects[0];
+      parts.push(`<button class="zn-marker${fl}" data-zid="${esc(z.key)}" aria-label="Zotero note" style="left:${r.x * 100}%;top:${r.y * 100}%;width:${r.w * 100}%;height:${r.h * 100}%;${st}">${ZNOTE_SVG}</button>`);
+      continue;
+    }
+    const cls = (z.type === 'underline' ? 'zul' : 'zhl') + fl;
+    for (const r of z.rects) parts.push(`<div class="${cls}" style="left:${r.x * 100}%;top:${r.y * 100}%;width:${r.w * 100}%;height:${r.h * 100}%;${st}"></div>`);
+  }
   for (const h of list) {
     const rs = h.rects.filter((r) => r.page === n);
     if (!rs.length) continue;
@@ -177,13 +261,68 @@ function hitTest(e) {
 function onPageClick(e) {
   const marker = e.target.closest('.hl-marker');
   if (marker) { e.preventDefault(); return openCard(marker.dataset.id, false); }
+  const zm = e.target.closest('.zn-marker');
+  if (zm) {
+    e.preventDefault();
+    const z = zlist.find((x) => x.key === zm.dataset.zid);
+    if (tipPinned && tip.dataset.key === z?.key) return hideTip();
+    return z && showTip(z, zm.getBoundingClientRect(), true);
+  }
   const sel = window.getSelection();
   if (sel && !sel.isCollapsed) return;
   if (e.target.closest('.annotationLayer a')) return; // let PDF links work
   const h = hitTest(e);
-  if (!h) return hidePop();
+  if (!h) {
+    hidePop();
+    const z = zHit(e);
+    if (z?.comment) showTip(z, { left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY }, true);
+    return;
+  }
   showPop(h, e.clientX, e.clientY);
 }
+
+// ------------------------------------------------------------ Zotero annotations on the page
+
+// The Zotero highlight or underline under the pointer (topmost first).
+function zHit(e) {
+  const pt = pagePoint(e);
+  if (!pt) return null;
+  const pad = 0.002;
+  return [...zlist].reverse().find((z) => z.type !== 'note' && z.page === pt.n &&
+    z.rects.some((r) => pt.x >= r.x - pad && pt.x <= r.x + r.w + pad && pt.y >= r.y - pad && pt.y <= r.y + r.h + pad)) || null;
+}
+
+function onZHover(e) {
+  if (tipPinned) return;
+  const zm = e.target.closest?.('.zn-marker');
+  if (zm) {
+    const z = zlist.find((x) => x.key === zm.dataset.zid);
+    return z ? showTip(z, zm.getBoundingClientRect(), false) : hideTip();
+  }
+  const z = window.getSelection()?.isCollapsed === false ? null : zHit(e);
+  if (z?.comment) showTip(z, { left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY }, false);
+  else hideTip();
+}
+
+function showTip(z, at, pinned) {
+  if (!pinned && !tip.hidden && tip.dataset.key === z.key) return;
+  tip.dataset.key = z.key;
+  tipPinned = pinned;
+  tip.classList.toggle('pinned', pinned);
+  tip.setAttribute('style', zColors(z.color));
+  tip.innerHTML = `
+    <div class="zt-head"><span class="z-tag">${ZKIND[z.type]}</span><span>p. ${z.page}</span></div>
+    ${z.comment ? `<div class="zt-body">${esc(z.comment)}</div>` : '<div class="zt-body muted">No comment</div>'}
+    ${pinned ? '<div class="zt-foot">Edit in Zotero</div>' : ''}`;
+  tip.hidden = false;
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  let top = at.bottom + 8;
+  if (top + h > innerHeight - 8) top = at.top - h - 8;
+  const left = (at.left + at.right) / 2 - w / 2;
+  tip.style.left = Math.max(8, Math.min(left, innerWidth - w - 8)) + 'px';
+  tip.style.top = Math.max(54, top) + 'px';
+}
+function hideTip() { if (tip) { tip.hidden = true; tipPinned = false; } }
 
 function showPop(h, x, y) {
   pop.dataset.id = h.id;
@@ -214,14 +353,17 @@ function onPopClick(e) {
 function renderList() {
   const el = $('hl-list');
   const badge = $('hl-count');
-  if (badge) badge.textContent = list.length ? String(list.length) : '';
+  const total = list.length + zlist.length;
+  if (badge) badge.textContent = total ? String(total) : '';
   if (!el) return;
-  if (!list.length) {
+  if (!total) {
     el.innerHTML = `<div class="empty-hint"><p>No highlights yet.</p><p class="muted">Select text, then <kbd>H</kbd> to highlight or <kbd>N</kbd> to add a note.</p></div>`;
     return;
   }
   const sorted = [...list].sort((a, b) => a.page - b.page || a.rects[0].y - b.rects[0].y || a.rects[0].x - b.rects[0].x);
-  el.innerHTML = sorted.map((h) => `
+  const own = !list.length
+    ? `<p class="hl-empty-mini">No highlights in Inline yet. Select text, then <kbd>H</kbd> to highlight or <kbd>N</kbd> to add a note.</p>`
+    : sorted.map((h) => `
     <div class="hlc" data-id="${h.id}">
       <div class="th-head">
         <button class="th-page" data-act="jump" title="Go to this passage">p. ${h.page}</button>
@@ -234,13 +376,44 @@ function renderList() {
       <div class="hlc-quote" data-act="jump" title="Go to this passage">${esc(h.text)}</div>
       <textarea class="hlc-note" rows="1" placeholder="Add a note…">${esc(h.note || '')}</textarea>
     </div>`).join('');
+  el.innerHTML = own + (zlist.length ? zoteroGroup() : '');
   el.querySelectorAll('.hlc-note').forEach(autosize);
+}
+
+const zDate = (s) => {
+  const t = Date.parse(String(s).replace(' ', 'T') + 'Z');
+  return t ? new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
+};
+
+// Zotero's annotations, in reading order, after Inline's own.
+function zoteroGroup() {
+  return `
+    <div class="zgroup">
+      <div class="zgroup-head"><span class="label">From Zotero</span><span class="zgroup-n">${zlist.length}</span></div>
+      <p class="zgroup-hint">Read-only here. Edit or delete them in Zotero.</p>
+    </div>` + zlist.map((z) => `
+    <div class="hlc zc" data-zid="${esc(z.key)}" style="${zColors(z.color)}">
+      <div class="th-head">
+        <button class="th-page" data-act="zjump" title="Go to this passage">p. ${z.page}</button>
+        <span class="z-tag">${ZKIND[z.type]}</span>
+        <span class="hlc-date">${zDate(z.dateModified)}</span>
+        ${z.text ? '<div class="th-actions"><button data-act="zexplain" title="Ask Claude to explain this passage">Explain</button></div>' : ''}
+      </div>
+      ${z.text ? `<div class="hlc-quote" data-act="zjump" title="Go to this passage">${esc(z.text)}</div>` : ''}
+      ${z.comment ? `<div class="zc-comment${z.text ? '' : ' is-note'}"${z.text ? '' : ' data-act="zjump" title="Go to this note"'}>${esc(z.comment)}</div>` : ''}
+    </div>`).join('');
 }
 
 function onListClick(e) {
   const card = e.target.closest('.hlc');
   const act = e.target.closest('[data-act]')?.dataset.act;
   if (!card || !act) return;
+  if (card.dataset.zid) {
+    const z = zlist.find((x) => x.key === card.dataset.zid);
+    if (z && act === 'zjump') jumpTo(z);
+    if (z && act === 'zexplain') ctx.onExplain(z);
+    return;
+  }
   const h = list.find((x) => x.id === card.dataset.id);
   if (!h) return;
   if (act === 'jump') jumpTo(h);

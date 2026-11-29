@@ -719,16 +719,28 @@ const HL_END = '<!-- /inline:highlights -->';
 
 // Keeps a "Highlights & notes" section at the top of the paper's notes file
 // in sync with its highlights. Saved Claude answers stay below it, untouched.
-async function syncHighlightsToNotes(paper, list) {
+// Zotero's own annotations on the paper's PDF (read-only), in reading order.
+const zoteroAnnotationsFor = (paper) => (paper.source === 'zotero' ? zotero()?.annotations?.get(paper.id) || [] : []);
+
+const ZOTERO_SUB = '### From Zotero';
+const ZOTERO_KIND = { highlight: '', underline: ' · underline', note: ' · note' };
+
+async function syncHighlightsToNotes(paper, list, zann = zoteroAnnotationsFor(paper)) {
   const existing = paper.notesFile ? path.join(notesDir(), paper.notesFile) : null;
-  if (!list.length && !(existing && fs.existsSync(existing))) return null;
+  if (!list.length && !zann.length && !(existing && fs.existsSync(existing))) return null;
   const file = await ensureNotesFile(paper);
   let md = await fsp.readFile(file, 'utf8');
   const items = [...list].sort((a, b) => a.page - b.page || (a.rects?.[0]?.y ?? 0) - (b.rects?.[0]?.y ?? 0));
   const quote = (t) => t.trim().split('\n').map((l) => '> ' + l).join('\n');
-  const body = items.length
+  // Annotations made in Zotero, below Inline's own (edited in Zotero, never here).
+  const fromZotero = zann.length
+    ? `${ZOTERO_SUB}\n\n` +
+      zann.map((z) => `**p. ${z.pageIndex + 1}${ZOTERO_KIND[z.type] || ''}**\n\n${z.text ? quote(z.text) + '\n\n' : ''}${z.comment ? z.comment + '\n\n' : ''}`).join('')
+    : '';
+  const body = items.length || fromZotero
     ? `${HL_START}\n## Highlights & notes\n\n` +
       items.map((h) => `**p. ${h.page}**\n\n${quote(h.text)}\n\n${h.note?.trim() ? h.note.trim() + '\n\n' : ''}`).join('') +
+      fromZotero +
       `${HL_END}`
     : '';
   const a = md.indexOf(HL_START), b = md.indexOf(HL_END);
@@ -751,6 +763,33 @@ async function syncHighlightsToNotes(paper, list) {
   }
   await fsp.writeFile(file, md);
   return file;
+}
+
+// Called when a Zotero paper is opened: if its Zotero annotations changed
+// since the notes file was last written, rewrite the Highlights section (and
+// sync it to Notion). Papers that are never opened are never touched.
+const annotationsHash = (zann) => crypto.createHash('sha1')
+  .update(JSON.stringify(zann.map((z) => [z.key, z.type, z.text, z.comment, z.pageIndex, z.sortIndex]))).digest('hex').slice(0, 16);
+
+async function refreshZoteroNotes(paper, zann) {
+  const rec = recordFor(paper.id);
+  const hash = zann.length ? annotationsHash(zann) : null;
+  const file = rec.notesFile ? path.join(notesDir(), rec.notesFile) : null;
+  const hasFile = !!(file && fs.existsSync(file));
+  // Also catch a notes file that was deleted or edited by hand since.
+  const inFile = hasFile && (await fsp.readFile(file, 'utf8')).includes(ZOTERO_SUB);
+  if ((rec.zoteroHash || null) === hash && (!hash || inFile)) return;
+  if (!hash && !inFile) { delete rec.zoteroHash; saveDb(); return; }
+  let list = [];
+  try { list = JSON.parse(await fsp.readFile(path.join(HIGHLIGHTS_DIR, paper.id + '.json'), 'utf8')); } catch {}
+  const before = hasFile ? await fsp.readFile(file, 'utf8') : null;
+  const notesPath = await syncHighlightsToNotes(getPaper(paper.id), list, zann);
+  if (hash) rec.zoteroHash = hash; else delete rec.zoteroHash;
+  saveDb();
+  if (notesPath && (await fsp.readFile(notesPath, 'utf8')) !== before) {
+    console.log(`[zotero] annotations changed in "${paper.title.slice(0, 60)}", notes updated`);
+    scheduleNotionSync(paper.id, 2000);
+  }
 }
 
 const NOTES_START = '<!-- inline:notes -->';
@@ -1010,9 +1049,9 @@ async function setAiBackend(req, res) {
 async function setNotion(req, res) {
   const b = await readJson(req);
   const token = typeof b.token === 'string' && b.token.trim() ? b.token.trim() : S.notionConfig()?.token;
-  if (!token) return fail(res, 400, 'bad_token', 'Paste the integration secret', 'token');
+  if (!token) return fail(res, 400, 'bad_token', 'Paste your Notion key', 'token');
   const v = await verifyNotion(token, b.page || b.pageUrl || '');
-  if (!v.ok) return fail(res, v.error === 'network' ? 502 : 400, v.error, v.message, v.error === 'bad_token' ? 'token' : v.error === 'network' ? undefined : 'page');
+  if (!v.ok) return fail(res, v.error === 'network' ? 502 : 400, v.error, v.message, v.field || (v.error === 'bad_token' ? 'token' : v.error === 'network' ? undefined : 'page'));
   S.setSecret('notionToken', token);
   S.updateSettings({ notion: { parentPageId: v.pageId, pageTitle: v.pageTitle, pageUrl: v.pageUrl, disconnected: false } });
   return sendJson(res, 200, { ok: true, ...settingsView() });
@@ -1023,7 +1062,7 @@ async function setNotion(req, res) {
 async function route(req, res) {
   const url = new URL(req.url, `http://${req.headers.host}`);
   const p = decodeURIComponent(url.pathname);
-  const m = p.match(/^\/api\/papers\/([\w-]{3,40})(?:\/(\w+))?$/);
+  const m = p.match(/^\/api\/papers\/([\w-]{3,40})(?:\/([\w-]+))?$/);
 
   // Only Inline's own page may talk to the server: other websites you visit
   // can't trigger actions (or spend your Claude usage) via localhost requests.
@@ -1191,6 +1230,12 @@ async function route(req, res) {
       return sendFile(res, file);
     }
     if (sub === 'bibtex') return sendJson(res, 200, { bibtex: bibtex(paper) });
+    if (sub === 'zotero-annotations' && req.method === 'GET') {
+      // Read-only: Zotero's annotations on this PDF, from the fresh copy of its database.
+      const zann = zoteroAnnotationsFor(paper);
+      await refreshZoteroNotes(paper, zann).catch((e) => console.warn('[zotero] notes update failed:', e.message));
+      return sendJson(res, 200, zann);
+    }
     if (sub === 'thumb') {
       const file = path.join(THUMBS_DIR, paper.id + '.png');
       if (req.method === 'POST') { await fsp.writeFile(file, await readBody(req, 10 * 1024 * 1024)); return sendJson(res, 200, { ok: true }); }

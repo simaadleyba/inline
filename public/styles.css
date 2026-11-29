@@ -517,6 +517,42 @@ body.dragging-paper .node.droppable, body.dragging-paper .folder.droppable { out
 .hlc-quote:hover { color: var(--text); }
 .hlc-note { margin-top: 10px; background: transparent; font-size: 13.5px; min-height: 36px; }
 .hlc-note:not(:focus):placeholder-shown { border-color: transparent; padding-left: 0; }
+/* Zotero's own annotations: drawn in their Zotero colors, read-only */
+.zhl { position: absolute; background: var(--zc); mix-blend-mode: multiply; }
+.zul { position: absolute; border-bottom: 2px solid var(--zcs); opacity: 0.9; }
+.zhl.flash, .zul.flash { animation: zflash 1.3s ease; }
+@keyframes zflash { 0%, 40% { box-shadow: 0 0 0 2px var(--zcs); } 100% { box-shadow: 0 0 0 2px transparent; } }
+.dark-pages .zhl { mix-blend-mode: normal; opacity: 0.72; }
+.zn-marker {
+  position: absolute; padding: 0; border: 0; border-radius: 3px; min-width: 14px; min-height: 14px;
+  display: flex; align-items: center; justify-content: center; pointer-events: auto; cursor: pointer;
+  background: var(--zcs); color: rgba(0, 0, 0, 0.62); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+.zn-marker svg { width: 72%; height: 72%; }
+.zn-marker:hover { filter: brightness(1.08); transform: scale(1.06); }
+.zn-marker.flash { animation: znflash 1.3s ease; }
+@keyframes znflash { 0%, 50% { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--zcs); } 100% { box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35); } }
+#z-tip {
+  position: fixed; z-index: 42; max-width: 340px; padding: 9px 12px 10px; pointer-events: none;
+  background: #1d1d21; border: 1px solid #38383e; border-radius: 9px; box-shadow: 0 10px 30px -8px rgba(0,0,0,0.85);
+}
+#z-tip.pinned { pointer-events: auto; }
+.zt-head { display: flex; align-items: center; gap: 8px; font: 11px var(--mono); color: var(--muted); }
+.zt-body { margin-top: 7px; font: 13.5px/1.5 var(--sans); color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; overflow-y: auto; }
+.zt-foot { margin-top: 8px; font: 11px var(--sans); color: var(--muted); }
+.z-tag {
+  display: inline-flex; align-items: center; gap: 5px;
+  font: 600 10px/1 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted);
+}
+.z-tag::before { content: ''; width: 7px; height: 7px; border-radius: 2px; background: var(--zcs); }
+.zgroup { padding: 16px 16px 10px; border-bottom: 1px solid var(--line); }
+.zgroup-head { display: flex; align-items: baseline; gap: 8px; }
+.zgroup-n { font: 11px var(--mono); color: var(--muted); }
+.zgroup-hint { margin: 5px 0 0; font: 12px var(--sans); color: var(--muted); }
+.hlc.zc .hlc-quote { border-left-color: var(--zcs); }
+.zc-comment { margin-top: 9px; font-size: 13.5px; line-height: 1.5; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+.zc-comment.is-note { padding: 2px 0 2px 11px; border-left: 3px solid var(--zcs); cursor: pointer; }
+.hl-empty-mini { margin: 0; padding: 14px 16px; border-bottom: 1px solid var(--line); font: 12px/1.6 var(--sans); color: var(--muted); }
 .toast-undo { margin-left: 10px; border: 0; background: none; color: inherit; font-weight: 650; text-decoration: underline; padding: 0; }
 
 /* ------------------------------------------------ citations */

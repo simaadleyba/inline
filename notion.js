@@ -37,19 +37,62 @@ export function parsePageId(link) {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 
+// What a pasted value looks like, so the usual mix-ups get a clear message
+// before anything is sent to Notion. (Notion advises against validating the
+// token format itself; this only spots values that are clearly something else.)
+// → 'token' | 'integration' | 'database' | 'link' | 'other'
+export function notionInputKind(value) {
+  const s = String(value || '').trim();
+  if (!s) return 'other';
+  if (/^(ntn_|secret_)\S{10,}$/i.test(s)) return 'token';
+  const looksUrl = /^https?:\/\//i.test(s) || /^([\w-]+\.)*notion\.(so|com|site)(\/|$)/i.test(s);
+  if (!looksUrl) return 'other';
+  let u;
+  try { u = new URL(/^https?:\/\//i.test(s) ? s : `https://${s}`); } catch { return 'other'; }
+  const host = u.hostname.toLowerCase();
+  if (!/(^|\.)notion\.(so|com|site)$/.test(host)) return 'link';
+  // The developer pages: where the key is made and managed, plus the API docs.
+  // e.g. notion.so/profile/integrations/internal/…, notion.so/my-integrations/…,
+  //      app.notion.com/developers/connections/…, developers.notion.com/…
+  if (host === 'developers.notion.com') return 'integration';
+  if (/^\/(profile\/integrations|my-integrations|developers|integrations)(\/|$)/i.test(u.pathname)) return 'integration';
+  if (/\/integrations\/(internal|public)\//i.test(u.pathname)) return 'integration';
+  // A database view (?v=…) rather than a page; ?p=… is a page opened on top of one.
+  if (u.searchParams.has('v') && !u.searchParams.has('p')) return 'database';
+  return 'link';
+}
+
+const NOT_SHARED = 'Your key works, but it can\'t see that page yet. Open the page in Notion, click ••• in the top-right corner → Connections → + Add connection, pick the connection you made for Inline, and confirm. If it is already listed there, check that the page is in the same workspace as the connection.';
+
 // Checks a token and that the page is shared with its integration. Read-only.
-// → { ok:true, pageId, pageTitle, pageUrl } | { ok:false, error:'bad_token'|'bad_link'|'not_shared'|'network', message }
+// With an empty link it stops after checking the token and answers no_link,
+// which the setup screens use to check the key on its own.
+// → { ok:true, pageId, pageTitle, pageUrl }
+//   | { ok:false, error, message, field? } with error one of
+//     bad_token | link_in_token                         (field 'token')
+//     no_link | bad_link | integration_link | token_in_link | database_link | not_shared   (field 'page')
+//     network
 export async function verifyNotion(token, link) {
-  const cfg = { token };
+  const tk = notionInputKind(token);
+  if (tk !== 'token' && tk !== 'other') {
+    return { ok: false, error: 'link_in_token', field: 'token', message: "That's a link, not the key. The key is a long code that starts with ntn_, shown as API token on your connection's Configuration tab." };
+  }
+  const lk = notionInputKind(link);
+  if (lk === 'token') return { ok: false, error: 'token_in_link', field: 'page', message: "That's your Notion key, not a page link. Paste the link of the page where your notes should go." };
+  if (lk === 'integration') return { ok: false, error: 'integration_link', field: 'page', message: "That's the link to your Notion key's settings page. Paste the link of the page where your notes should go: open that page in Notion, then Share → Copy link." };
+  if (lk === 'database') return { ok: false, error: 'database_link', field: 'page', message: "That's a database, not a page. Make a normal page (e.g. “Reading notes”) and paste its link." };
+
+  const cfg = { token: String(token || '').trim() };
   try {
     await call(cfg, 'GET', '/users/me');
   } catch (e) {
-    if (e.status === 401 || e.code === 'unauthorized') return { ok: false, error: 'bad_token', message: 'Notion rejected that secret. Copy it again from the integration page.' };
+    if (e.status === 401 || e.code === 'unauthorized') return { ok: false, error: 'bad_token', field: 'token', message: "Notion rejected that key. Copy the API token again from your connection's Configuration tab." };
     if (!e.status) return { ok: false, error: 'network', message: `Couldn't reach Notion: ${e.message}` };
-    return { ok: false, error: 'bad_token', message: e.message };
+    return { ok: false, error: 'bad_token', field: 'token', message: e.message };
   }
+  if (!String(link || '').trim()) return { ok: false, error: 'no_link', field: 'page', message: 'Paste the link to your notes page.' };
   const pageId = parsePageId(link);
-  if (!pageId) return { ok: false, error: 'bad_link', message: "That doesn't look like a Notion page link. Use ••• → Copy link on the page." };
+  if (!pageId) return { ok: false, error: 'bad_link', field: 'page', message: "That doesn't look like a Notion page link. Open the page in Notion and use Share → Copy link." };
   try {
     const page = await call(cfg, 'GET', `/pages/${pageId}`);
     const titleProp = Object.values(page.properties || {}).find((p) => p.type === 'title');
@@ -57,12 +100,12 @@ export async function verifyNotion(token, link) {
     return { ok: true, pageId: page.id || pageId, pageTitle, pageUrl: page.url || null };
   } catch (e) {
     if (e.status === 404 || e.status === 403 || e.code === 'object_not_found' || e.code === 'restricted_resource') {
-      return { ok: false, error: 'not_shared', message: 'The integration can\'t see that page yet. On the page, open ••• → Connections and add your integration.' };
+      return { ok: false, error: 'not_shared', field: 'page', message: NOT_SHARED };
     }
-    if (e.status === 401) return { ok: false, error: 'bad_token', message: 'Notion rejected that secret.' };
-    if (e.status === 400) return { ok: false, error: 'bad_link', message: 'That link is not a regular Notion page (databases are not supported). Use a normal page.' };
+    if (e.status === 401) return { ok: false, error: 'bad_token', field: 'token', message: 'Notion rejected that key.' };
+    if (e.status === 400) return { ok: false, error: 'bad_link', field: 'page', message: 'That link is not a regular Notion page (databases are not supported). Use a normal page.' };
     if (!e.status) return { ok: false, error: 'network', message: `Couldn't reach Notion: ${e.message}` };
-    return { ok: false, error: 'not_shared', message: e.message };
+    return { ok: false, error: 'not_shared', field: 'page', message: e.message };
   }
 }
 

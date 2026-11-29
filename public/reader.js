@@ -61,6 +61,12 @@ async function ensureViewer() {
     viewerEl,
     container,
     switchTab,
+    // The page's viewport at scale 1, as the viewer shows it (for Zotero's PDF-point rects).
+    pageViewport: async (n) => {
+      if (!S || n < 1 || n > S.doc.numPages) return null;
+      const page = await S.doc.getPage(n);
+      return page.getViewport({ scale: 1, rotation: (page.rotate + (pdf?.viewer.pagesRotation || 0)) % 360 });
+    },
     onExplain: (h) => {
       switchTab('companion');
       runExchange(newThread({ mode: 'explain', selection: h.text, page: h.page }), null);
@@ -1183,7 +1189,7 @@ async function detectCitations(n) {
 // double-click (to select the citation instead) cancel the jump.
 let citeTimer = null;
 container.addEventListener('click', (e) => {
-  if (e.target.closest('.annotationLayer a, .hl-marker')) return;
+  if (e.target.closest('.annotationLayer a, .hl-marker, .zn-marker')) return;
   const sel = window.getSelection();
   if (sel && !sel.isCollapsed) return;
   const link = hlCiteAt(e);
