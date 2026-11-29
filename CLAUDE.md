@@ -35,10 +35,6 @@ The owner uses Inline every day for research. **Her library, highlights, notes a
 3. Ask, then `git push` and `gh release create vX.Y.Z dist/Inline-AppleSilicon.dmg dist/Inline-Intel.dmg --title "Inline X.Y.Z"`. Keep those file names: the update box links straight to them. Release notes start with how to update (Replace, then Open Anyway) and then say what's new in plain words.
 4. Installed apps check GitHub when they open and every 6 hours, then show "Inline X.Y.Z is available".
 
-## Planned next
+## Planned work
 
-Planned work: see ROADMAP.md
-
-## Open issue
-
-Open issues: see ROADMAP.md
+Planned work and open issues live in ROADMAP.md, a private file in this folder. It is gitignored: keep it up to date, but never commit it or copy its contents into tracked files.

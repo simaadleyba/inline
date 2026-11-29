@@ -9,3 +9,6 @@ dist/
 settings.json
 secrets.json
 cache/
+
+# Private planning notes (kept on this Mac only)
+ROADMAP.md
