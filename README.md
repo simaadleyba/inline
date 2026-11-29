@@ -44,7 +44,7 @@ Create an internal integration at [notion.so/profile/integrations](https://www.n
 
 ## Privacy
 
-Everything stays on your Mac: your PDFs, notes, highlights, reading history, settings and keys. The server only listens on `127.0.0.1` and rejects requests from other websites. Text leaves your machine only when you ask a question: the selection, the surrounding page text and the paper's extracted text go to Claude (through Claude Code or the API), and reference lookups query Crossref, OpenAlex, arXiv and Semantic Scholar. Notion sync, if you turn it on, sends your notes to your Notion page. The installed app asks GitHub once a day whether a newer release exists (it sends nothing about you or your papers). Secrets are stored in a `secrets.json` readable only by your user account and are never sent back to the browser.
+Everything stays on your Mac: your PDFs, notes, highlights, reading history, settings and keys. The server only listens on `127.0.0.1` and rejects requests from other websites. Text leaves your machine only when you ask a question: the selection, the surrounding page text and the paper's extracted text go to Claude (through Claude Code or the API), and reference lookups query Crossref, OpenAlex, arXiv and Semantic Scholar. Notion sync, if you turn it on, sends your notes to your Notion page. The installed app asks GitHub whether a newer release exists when it starts and every few hours (it sends nothing about you or your papers). Secrets are stored in a `secrets.json` readable only by your user account and are never sent back to the browser.
 
 Where things live:
 

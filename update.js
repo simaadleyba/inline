@@ -1,13 +1,13 @@
-// "A new version is available": checks the GitHub repo's latest release at
-// most once a day. Only installed (packaged) apps ask; running from the source
+// "A new version is available": checks the GitHub repo's latest release each
+// time Inline starts, then every few hours while it runs. Only installed (packaged) apps ask; running from the source
 // folder is always current. Nothing is downloaded or installed automatically:
 // the app shows a banner with a link to the right installer.
 import fs from 'node:fs';
 
 export const REPO = 'simaadleyba/inline';
 const FEED = process.env.INLINE_UPDATE_FEED || `https://api.github.com/repos/${REPO}/releases/latest`;
-const DAY = 24 * 3600 * 1000;
-const RETRY = 3600 * 1000; // after a failed check (offline), try again in an hour
+const EVERY = 6 * 3600 * 1000; // re-check this often while Inline keeps running
+const RETRY = 3600 * 1000;     // after a failed check (offline), try again in an hour
 
 // "v0.10.1" > "0.9.3"; anything after a "-" (0.3.0-beta) counts as older than the plain version.
 export function isNewer(a, b) {
@@ -29,6 +29,10 @@ export function makeUpdater({ version, mode, cacheFile }) {
   let state = null;
   try { state = JSON.parse(fs.readFileSync(cacheFile, 'utf8')); } catch {}
   let running = null;
+  // The saved answer is only a fallback for when GitHub can't be reached: a
+  // restart always asks again, so a release published since the last check
+  // shows up the next time Inline is opened.
+  let checkedThisRun = false;
 
   async function check() {
     try {
@@ -50,8 +54,9 @@ export function makeUpdater({ version, mode, cacheFile }) {
         };
       }
     } catch {
-      state = { ...(state || {}), checkedAt: Date.now() - DAY + RETRY };
+      state = { ...(state || {}), checkedAt: Date.now() - EVERY + RETRY };
     }
+    checkedThisRun = true;
     try { fs.writeFileSync(cacheFile, JSON.stringify(state)); } catch {}
   }
 
@@ -73,7 +78,7 @@ export function makeUpdater({ version, mode, cacheFile }) {
   return {
     async status() {
       if (!enabled) return view();
-      if (!state || Date.now() - state.checkedAt > DAY) {
+      if (!checkedThisRun || !state || Date.now() - state.checkedAt > EVERY) {
         running ||= check().finally(() => { running = null; });
         await running;
       }

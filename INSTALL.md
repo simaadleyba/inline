@@ -53,7 +53,7 @@ While Inline is running, it also works in any browser at **http://localhost:8110
 
 ## Updating
 
-When a new version is out, Inline shows a small **"Inline x.y is available"** box in the corner (it checks GitHub once a day). Click **Download**, open the `.dmg`, drag Inline to Applications again and choose **Replace**. Your settings, notes and papers are kept: they're stored outside the app.
+When a new version is out, Inline shows a small **"Inline x.y is available"** box in the corner (it checks GitHub each time it opens, and every few hours while it runs). Click **Download**, open the `.dmg`, drag Inline to Applications again and choose **Replace**. Your settings, notes and papers are kept: they're stored outside the app.
 
 Because the app isn't signed by Apple, macOS blocks each new version once: repeat the **Open Anyway** step from section 3.
 
