@@ -26,6 +26,7 @@ The owner uses Inline every day for research. **Her library, highlights, notes a
 4. **Never commit private files.** That means `config.json`, `notes/`, `data/`, `library/`, `settings.json`, `secrets.json`, `cache/` or `dist/` (all gitignored). Don't put personal details in tracked files; the repo is public.
 5. **Ask before pushing or publishing.** Ask before `git push`, before creating a GitHub release, and before anything that publishes. Committing locally is fine.
 6. **Run Claude Code via the CLI.** Keep using the official `claude` CLI and never read, copy or forward Claude login tokens.
+7. **Work in a separate git worktree.** The installed Inline runs this folder's checked-out code directly, so never switch branches here. For code changes, make a worktree (`git worktree add ../inline-<topic> -b <branch>`), work and test there, and keep `main` checked out in this folder.
 
 ## Releasing
 
@@ -36,13 +37,8 @@ The owner uses Inline every day for research. **Her library, highlights, notes a
 
 ## Planned next
 
-- An "Open in Zotero" button on each Zotero highlight in the Highlights tab. It opens Zotero's reader at that annotation (`zotero://open-pdf/library/items/<attachmentKey>?page=N&annotation=<key>`) to edit or delete it there.
-- A Zotero health line in Settings → Library, e.g. "Zotero: 246 papers · 118 highlights and notes on 9 papers".
-- Highlights made on a paper's other PDF attachments: list them even though they can't be drawn on the PDF Inline shows.
-- Zotero text annotations (type 6) shown like sticky notes.
-- The app should replace an older running Inline (a version mismatch in `/api/ping`) instead of reusing it.
-- A short "What's new" note the first time a new version opens.
+Planned work: see ROADMAP.md
 
 ## Open issue
 
-A tester on 0.3.1 (confirmed via `/api/ping`) doesn't see her Zotero highlights; on the owner's Mac they work, including live. Still to find out: were they made in Zotero's own reader (not Preview or another app), and is the item's PDF the one Inline opens? `GET /api/papers/<id>/zotero-annotations` on her machine shows what Inline finds.
+Open issues: see ROADMAP.md
