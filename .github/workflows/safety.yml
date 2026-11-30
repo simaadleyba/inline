@@ -27,7 +27,7 @@ jobs:
             range="${{ github.event.before }}..${{ github.sha }}"
             case "${{ github.event.before }}" in 0000000*) range="${{ github.sha }}";; esac
           fi
-          git log -z --format= --name-only --diff-filter=ACR --no-renames "$range" \
+          git log -z --format= --name-only --diff-merges=first-parent --diff-filter=ACR --no-renames "$range" \
             | xargs -0 -r bin/check-private-files.sh
 
   secrets:
