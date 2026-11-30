@@ -112,11 +112,11 @@ export async function verifyNotion(token, link) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function call(cfg, method, path, body) {
+async function call(cfg, method, path, body, version = VERSION) {
   for (let attempt = 0; attempt < 4; attempt++) {
     const r = await fetch(API + path, {
       method,
-      headers: { Authorization: `Bearer ${cfg.token}`, 'Notion-Version': VERSION, 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${cfg.token}`, 'Notion-Version': version, 'Content-Type': 'application/json' },
       body: body ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout(20000),
     });
@@ -244,17 +244,19 @@ async function ensureSyncPage(cfg, paper, state, persist) {
       return;
     } catch (e) {
       if (!isGone(e)) throw e;
-      // A missing header on an existing page can still have tracked blocks.
-      // Keep that state so the next attempt can recover after the header is restored.
       const page = await call(cfg, 'GET', `/pages/${state.pageId}`).catch((err) => {
         if (!isGone(err)) throw err;
         return null;
       });
-      if (page && !page.archived && !page.in_trash) throw e;
-      Object.assign(state, { pageId: null, headerId: null, url: null, blockIds: [] });
-      delete state.upload;
-      delete state.pendingDeleteIds;
-      delete state.cleanupContentHash;
+      if (page && !page.archived && !page.in_trash) {
+        // Recover the anchor on this page and preserve all tracked content IDs.
+        state.headerId = null;
+      } else {
+        Object.assign(state, { pageId: null, headerId: null, url: null, blockIds: [] });
+        delete state.upload;
+        delete state.pendingDeleteIds;
+        delete state.cleanupContentHash;
+      }
       persist();
     }
   }
@@ -273,8 +275,19 @@ async function ensureSyncPage(cfg, paper, state, persist) {
     persist();
   }
   const kids = await call(cfg, 'GET', `/blocks/${state.pageId}/children?page_size=10`);
-  const header = kids.results?.find((b) => paragraphText(b)?.startsWith('Synced from Inline · '));
-  if (!header?.id) throw new Error('Could not find the Inline header on the Notion page.');
+  if (!Array.isArray(kids.results)) throw new Error('Could not read the Notion page blocks.');
+  const footer = kids.results.findIndex((b) => paragraphText(b)?.startsWith('Add your own notes below this line.'));
+  let header = kids.results.slice(0, footer < 0 ? undefined : footer)
+    .find((b) => paragraphText(b)?.startsWith('Synced from Inline · '));
+  if (!header?.id) {
+    // Put the replacement above all existing blocks, including personal notes.
+    // Use the API version that documents inserting at the start of a page.
+    const inserted = await call(cfg, 'PATCH', `/blocks/${state.pageId}/children`, {
+      children: [headerBlock()], position: { type: 'start' },
+    }, '2026-03-11');
+    header = inserted.results?.[0];
+    if (!header?.id) throw new Error('Could not restore the Inline header on the Notion page.');
+  }
   state.headerId = header.id;
   persist();
 }

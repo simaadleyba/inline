@@ -820,21 +820,49 @@ function ensureNotesFile(paper) {
   }
 }
 
+function replaceNotesFile(file, markdown) {
+  const tmp = file + '.' + crypto.randomUUID() + '.tmp';
+  try {
+    fs.writeFileSync(tmp, markdown, { flag: 'wx', mode: fs.statSync(file).mode & 0o777 });
+    fs.renameSync(tmp, file);
+  } finally {
+    try { fs.unlinkSync(tmp); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+  }
+}
+
+function withNoteOwner(paper, markdown) {
+  const marker = noteOwner(paper);
+  return markdown.startsWith(marker) ? markdown : marker + '\n' + markdown;
+}
+
+function migrateLegacyNotes() {
+  for (const rec of Object.values(db.papers)) {
+    if (!rec.notesFile) continue;
+    try {
+      const paper = getPaper(rec.id);
+      const current = paper && readOwnedNotes(paper);
+      if (!current) continue;
+      const marked = withNoteOwner(paper, current.markdown);
+      if (marked !== current.markdown) replaceNotesFile(current.file, marked);
+    } catch (error) {
+      console.warn('[notes] Could not verify or migrate notes for', rec.id, error.message);
+    }
+  }
+}
+
 function writeNotes(paper, current, markdown) {
-  if (markdown === current.markdown) return;
+  if (markdown === current.markdown) {
+    const marked = withNoteOwner(paper, markdown);
+    if (marked !== markdown) replaceNotesFile(current.file, marked);
+    return;
+  }
   // Journal the pending sync before replacing the local file, so an exit
   // immediately after writing the notes cannot strand the edit.
   const rec = recordFor(paper.id);
   const previous = rec.notionPending;
   const pending = queueNotionSync(paper.id);
   try {
-    const tmp = current.file + '.' + crypto.randomUUID() + '.tmp';
-    try {
-      fs.writeFileSync(tmp, markdown, { flag: 'wx', mode: fs.statSync(current.file).mode & 0o777 });
-      fs.renameSync(tmp, current.file);
-    } finally {
-      try { fs.unlinkSync(tmp); } catch (error) { if (error.code !== 'ENOENT') throw error; }
-    }
+    replaceNotesFile(current.file, withNoteOwner(paper, markdown));
   } catch (error) {
     if (pending) { rec.notionPending = previous; saveDbNow(); }
     throw error;
@@ -1172,6 +1200,7 @@ async function patchSettings(req, res) {
     }
     patch.zotero = z;
   }
+  if ('libraryDir' in patch || 'notesDir' in patch || 'zotero' in patch) migrateLegacyNotes();
   S.updateSettings(patch);
   if ('libraryDir' in patch) invalidateWalk();
   return sendJson(res, 200, settingsView());
@@ -1423,11 +1452,16 @@ async function route(req, res) {
         if (!validSavedList(sub, list)) return fail(res, 400, 'invalid_annotations', `Invalid ${sub}.`);
         // An unreadable or corrupt file must never be treated as an empty list.
         readSavedList(sub, paper.id);
-        readOwnedNotes(paper);
         S.writeJsonAtomic(savedListFile(sub, paper.id), list);
         const updateNotes = { threads: syncCompanionToNotes, memos: syncMemosToNotes, highlights: syncHighlightsToNotes };
-        const notesPath = updateNotes[sub](paper, list);
-        return sendJson(res, 200, { ok: true, path: notesPath });
+        try {
+          const notesPath = updateNotes[sub](paper, list);
+          return sendJson(res, 200, { ok: true, path: notesPath });
+        } catch (error) {
+          console.warn('[notes]', error.message);
+          return sendJson(res, 200, { ok: true, path: null,
+            warning: 'Saved locally, but the Markdown notes could not be updated.' });
+        }
       }
       if (req.method === 'GET') return sendJson(res, 200, readSavedList(sub, paper.id));
     }
@@ -1507,6 +1541,7 @@ server.on('error', (e) => {
 
 server.listen(PORT, '127.0.0.1', () => {
   syncLibrary();
+  migrateLegacyNotes();
   retryPendingNotion();
   console.log(`Inline running at http://localhost:${PORT}`);
   console.log(`Data folder: ${HOME} (${MODE})`);

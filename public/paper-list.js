@@ -28,6 +28,8 @@ export function trackPaperList(url, label, snapshot) {
       });
       if (!response.ok) throw new Error(String(response.status));
       saved = body;
+      const result = await response.json().catch(() => null);
+      if (result?.warning) toast(result.warning, 6000);
     } catch {
       toast(`Couldn't save ${label}`);
     }

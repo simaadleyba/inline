@@ -33,6 +33,7 @@ function fixture(t, { existing = true } = {}) {
       blocks.push(...body.children.map(makeBlock));
       return response({ id: pageId, url: 'https://example.invalid/page' });
     }
+    if (pathname === '/v1/pages/page' && opts.method === 'GET') return response({ id: pageId });
     if (pathname === '/v1/blocks/page/children') {
       if (opts.method === 'GET') {
         if (faults.failListing) throw new Error('listing interrupted');
@@ -48,8 +49,10 @@ function fixture(t, { existing = true } = {}) {
       assert.equal(opts.method, 'PATCH');
       counts.append++;
       if (faults.beforeAppend === counts.append) throw new Error('request interrupted');
-      const after = blocks.findIndex((b) => b.id === body.after);
-      assert.ok(after >= 0);
+      const atStart = body.position?.type === 'start';
+      if (atStart) assert.equal(opts.headers['Notion-Version'], '2026-03-11');
+      const after = atStart ? -1 : blocks.findIndex((b) => b.id === body.after);
+      assert.ok(atStart || after >= 0);
       const created = body.children.map(makeBlock);
       blocks.splice(after + 1, 0, ...created);
       if (faults.afterAppend === counts.append) throw new Error('append response lost');
@@ -129,4 +132,28 @@ test('a newly created page survives failure to retrieve its header', async (t) =
   await f.sync('New paragraph');
   assert.equal(f.counts.create, 1);
   assert.equal(text(f.blocks[1]), 'New paragraph');
+});
+
+test('a deleted sync header is restored on the same page without touching personal notes', async (t) => {
+  const f = fixture(t);
+  f.blocks.shift();
+  await f.sync('Replacement content');
+  assert.equal(f.counts.create, 0);
+  assert.equal(f.saved().pageId, 'page');
+  assert.equal(f.saved().headerId, f.blocks[0].id);
+  assert.match(text(f.blocks[0]), /^Synced from Inline/);
+  assertReplaced(f, ['Replacement content']);
+});
+
+test('a lost replacement-header response reuses the inserted header on retry', async (t) => {
+  const f = fixture(t);
+  f.blocks.shift();
+  f.faults.afterAppend = 1;
+  await assert.rejects(f.sync('Replacement content'), /append response lost/);
+  const replacement = f.blocks[0].id;
+  f.restart();
+  await f.sync('Replacement content');
+  assert.equal(f.counts.create, 0);
+  assert.equal(f.saved().headerId, replacement);
+  assertReplaced(f, ['Replacement content']);
 });
