@@ -1,0 +1,11 @@
+#!/bin/sh
+# Blocks commits that add private files or secrets. Enable with: git config core.hooksPath .githooks
+root="$(git rev-parse --show-toplevel)"
+git diff --cached --name-only --diff-filter=ACMR -z | xargs -0 "$root/bin/check-private-files.sh" || {
+  echo "Commit blocked. Unstage those files (git restore --staged <file>)." >&2; exit 1; }
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks git --pre-commit --staged --redact --no-banner "$root" || {
+    echo "Commit blocked: gitleaks found a possible secret." >&2; exit 1; }
+else
+  echo "warning: gitleaks not installed, secret scan skipped (brew install gitleaks)" >&2
+fi
