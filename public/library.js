@@ -281,17 +281,29 @@ $('new-folder').addEventListener('click', () => {
 // ------------------------------------------------------------ uploads + moves
 
 async function upload(files, folder = current) {
-  const pdfs = [...files].filter((f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
-  if (!pdfs.length) return toast('Only PDFs can be added');
   const target = isLocal(folder) ? folder : 'local';
-  for (const f of pdfs) {
+  const failed = [];
+  let added = 0;
+  for (const f of [...files]) {
+    if (f.type !== 'application/pdf' && !f.name.toLowerCase().endsWith('.pdf')) {
+      failed.push(`${f.name} (only PDFs can be added)`);
+      continue;
+    }
     toast(`Adding ${f.name}…`);
-    const r = await fetch('/api/upload', { method: 'POST', headers: { 'X-Filename': encodeURIComponent(f.name), 'X-Folder': encodeURIComponent(target) }, body: f });
-    if (!r.ok) toast(`Couldn't add ${f.name}`);
+    try {
+      const r = await fetch('/api/upload', { method: 'POST', headers: { 'X-Filename': encodeURIComponent(f.name), 'X-Folder': encodeURIComponent(target) }, body: f });
+      if (r.ok) added++;
+      else failed.push(f.name);
+    } catch {
+      failed.push(f.name);
+    }
   }
   const where = nodeById(target)?.name || 'Local files';
-  // Uploads are copies saved in the papers folder, so the original can go.
-  toast(`Added ${pdfs.length} PDF${pdfs.length > 1 ? 's' : ''} to ${where}. A copy is saved in your papers folder, so the original can be deleted.`, 4200);
+  const summary = [];
+  if (added) summary.push(`Added ${added} PDF${added === 1 ? '' : 's'} to ${where}.`);
+  if (failed.length) summary.push(`Couldn't add ${failed.join(', ')}.`);
+  if (summary.length) toast(summary.join(' '), failed.length ? 6500 : 4200);
+  if (!added) return;
   if (target !== current) location.hash = '#/lib/' + encodeURIComponent(target);
   else showLibrary(current);
 }

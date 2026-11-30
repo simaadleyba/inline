@@ -3,7 +3,8 @@ import { api, toast, esc, autosize, streamAsk, copyBibtex, prefetchBibtex, setSo
 import { renderMarkdown } from './markdown.js';
 import { lastNode } from './library.js';
 import { memoInit, memoLoad, memoUnload, memoShown } from './memos.js';
-import { hlInit, hlLoad, hlUnload, hlCreate, hlDrawPage, hlShown, hlFlash, hlSetCites, hlCiteAt, hlRectsFromRange } from './highlights.js';
+import { hlInit, hlLoad, hlUnload, hlCanEdit, hlCreate, hlDrawPage, hlShown, hlFlash, hlSetCites, hlCiteAt, hlRectsFromRange } from './highlights.js';
+import { loadPaperList, trackPaperList } from './paper-list.js';
 import { linesFromTextContent, extractReferences, matchCitation, matchEntries, lineRect } from './refs.js';
 
 const $ = (id) => document.getElementById(id);
@@ -32,13 +33,19 @@ const store = {
 };
 
 let pdf = null;   // { viewer, eventBus, linkService }
+let viewerInit;
 let S = null;     // state of the open paper
 let pending = null; // current selection { text, page }
+let readerGeneration = 0;
 
 // ------------------------------------------------------------ open / close
 
-async function ensureViewer() {
+function ensureViewer() {
   if (pdf) return pdf;
+  return viewerInit ??= createViewer().finally(() => { viewerInit = null; });
+}
+
+async function createViewer() {
   const { PDFViewer, EventBus, PDFLinkService, PDFFindController } = await viewerLib();
   const eventBus = new EventBus();
   const linkService = new PDFLinkService({ eventBus });
@@ -69,7 +76,8 @@ async function ensureViewer() {
     },
     onExplain: (h) => {
       switchTab('companion');
-      runExchange(newThread({ mode: 'explain', selection: h.text, page: h.page }), null);
+      const thread = newThread({ mode: 'explain', selection: h.text, page: h.page });
+      if (thread) runExchange(thread, null);
     },
   });
   eventBus.on('pagesinit', () => {
@@ -101,12 +109,28 @@ async function ensureViewer() {
 
 export async function openReader(id) {
   closeReader();
-  const { viewer, linkService } = await ensureViewer();
-  const paper = await api(`/api/papers/${id}`);
+  const generation = readerGeneration;
+  threadsEl.innerHTML = '<div class="empty-hint"><p>Loading conversations…</p></div>';
+  paperAsk.disabled = true;
+  renderThreadsBar();
+  let viewer, linkService, paper, doc;
   const gone = () => Object.assign(new Error('missing'), { userMessage: 'This PDF was moved or deleted. Put it back in your papers folder.' });
-  if (paper.missing) throw gone();
-  const doc = await openPdf(id).catch((e) => { throw e?.status === 404 || /Missing/.test(e?.name) ? gone() : e; });
-  S = { paper, doc, text: new Map(), refs: null, threads: [], saveTimer: null };
+  try {
+    ({ viewer, linkService } = await ensureViewer());
+    if (generation !== readerGeneration) return;
+    paper = await api(`/api/papers/${id}`);
+    if (generation !== readerGeneration) return;
+    if (paper.missing) throw gone();
+    doc = await openPdf(id).catch((e) => { throw e?.status === 404 || /Missing/.test(e?.name) ? gone() : e; });
+  } catch (error) {
+    if (generation !== readerGeneration) return;
+    throw error;
+  }
+  if (generation !== readerGeneration) {
+    await doc.destroy();
+    return;
+  }
+  const state = S = { paper, doc, text: new Map(), refs: null, threads: [], threadWriter: null, saveTimer: null };
   titleEl.textContent = paper.title;
   titleEl.title = [paper.authors, paper.venue].filter(Boolean).join(' · ') || 'Click to rename';
   document.title = paper.title + ' — Inline';
@@ -126,33 +150,41 @@ export async function openReader(id) {
   api(`/api/papers/${id}`, { method: 'PATCH', body: { lastOpened: Date.now(), numPages: doc.numPages } }).catch(() => {});
   if (paper.titleSource === 'filename') {
     guessMeta(doc).then((m) => {
-      if (!m.title || !S || S.paper.id !== id) return;
+      if (!m.title || S !== state) return;
       S.paper.title = m.title;
       titleEl.textContent = m.title;
       api(`/api/papers/${id}`, { method: 'PATCH', body: { title: m.title, titleSource: 'pdf', ...(m.authors ? { authors: m.authors } : {}) } });
     });
   }
 
-  // Past threads for this paper.
-  await hlLoad(id);
-  await memoLoad(id);
-  S.threads = (await api(`/api/papers/${id}/threads`).catch(() => [])) || [];
-  threadsEl.innerHTML = '';
-  S.threads.forEach((t, i) => { if (t.collapsed === undefined) t.collapsed = i > 0; }); // older answers start folded
-  for (const t of S.threads) threadsEl.append(buildThread(t, false));
+  const threadUrl = `/api/papers/${id}/threads`;
+  const [threads] = await Promise.all([loadPaperList(threadUrl), hlLoad(id), memoLoad(id)]);
+  if (S !== state) return;
+  if (threads) {
+    state.threads = threads;
+    threads.forEach((t, i) => { if (t.collapsed === undefined) t.collapsed = i > 0; }); // older answers start folded
+    state.threadWriter = trackPaperList(threadUrl, 'conversations', () => JSON.stringify(
+      state.threads.map(({ ctrl, busy, status, error, errorCode, ...rest }) => rest),
+    ));
+    threadsEl.replaceChildren(...threads.map((t) => buildThread(t, false)));
+    paperAsk.disabled = false;
+  } else {
+    threadsEl.innerHTML = '<div class="empty-hint"><p>Couldn’t load conversations.</p><p class="muted">Reopen the paper to try again.</p></div>';
+  }
   renderThreadsBar();
   switchTab('companion', false); // a collapsed sidebar stays collapsed
-  setTimeout(() => S && S.paper.id === id && references(), 1500); // warm the reference index
+  setTimeout(() => S === state && references(), 1500); // warm the reference index
 }
 
 export function closeReader() {
+  readerGeneration++;
   hideToolbar();
   closeFind(false);
   hlUnload();
   memoUnload();
   if (!S) return;
   for (const t of S.threads) t.ctrl?.abort();
-  persistThreads();
+  S.threadWriter?.flush(true);
   clearTimeout(S.saveTimer);
   api(`/api/papers/${S.paper.id}`, { method: 'PATCH', body: { page: S.paper.page } }).catch(() => {});
   pdf?.viewer.setDocument(null);
@@ -160,6 +192,8 @@ export function closeReader() {
   S.doc.destroy();
   S = null;
 }
+
+addEventListener('pagehide', () => S?.threadWriter?.flush(true));
 
 // ------------------------------------------------------------ text helpers
 
@@ -278,6 +312,7 @@ function act(mode) {
     return;
   }
   if (mode === 'highlight' || mode === 'note') {
+    if (!hlCanEdit()) return toast('Highlights are unavailable. Reopen the paper to try again.');
     const h = hlCreate({ range, text, page }, mode === 'note');
     window.getSelection()?.removeAllRanges();
     if (!h) toast("Couldn't highlight that selection");
@@ -287,6 +322,7 @@ function act(mode) {
   window.getSelection()?.removeAllRanges();
   switchTab('companion');
   const t = newThread({ mode, selection: text, page });
+  if (!t) return;
   if (mode === 'ask') {
     const ta = threadsEl.querySelector(`[data-id="${t.id}"] .followup textarea`);
     ta.placeholder = 'Your question about this passage…';
@@ -299,6 +335,10 @@ function act(mode) {
 // ------------------------------------------------------------ threads
 
 function newThread({ mode, selection, page, typed = false }) {
+  if (!S?.threadWriter) {
+    toast('Conversations are unavailable. Reopen the paper to try again.');
+    return null;
+  }
   const t = { id: Math.random().toString(36).slice(2, 10), mode, selection, page, typed, createdAt: Date.now(), sessionId: null, lookup: null, exchanges: [], savedCount: 0, collapsed: false };
   // The new answer is the one you're reading: fold the others away.
   for (const x of S.threads) if (!x.collapsed) setThreadCollapsed(x, true, false);
@@ -349,8 +389,7 @@ $('threads-bar').querySelector('button').addEventListener('click', (e) => {
   persistSoon();
 });
 
-let persistTimer = null;
-function persistSoon() { clearTimeout(persistTimer); persistTimer = setTimeout(persistThreads, 500); }
+function persistSoon() { S?.threadWriter?.schedule(500); }
 
 function buildThread(t, fresh) {
   const el = document.createElement('div');
@@ -406,7 +445,7 @@ function renderThread(t, el = threadsEl.querySelector(`[data-id="${t.id}"]`)) {
   el.querySelector('.lookup-slot').innerHTML = lookups.map((l) => `
     <div class="lookup">
       <div class="lt">${esc(l.title)}</div>
-      <div class="lm">${esc(l.authors.slice(0, 4).join(', '))}${l.authors.length > 4 ? ' et al.' : ''}${l.year ? ` · ${l.year}` : ''}${l.venue ? ` · ${esc(l.venue)}` : ''}${l.citedBy != null ? ` · cited ${l.citedBy.toLocaleString()}×` : ''}</div>
+      <div class="lm">${esc((l.authors || []).slice(0, 4).join(', '))}${l.authors?.length > 4 ? ' et al.' : ''}${l.year ? ` · ${l.year}` : ''}${l.venue ? ` · ${esc(l.venue)}` : ''}${l.citedBy != null ? ` · cited ${l.citedBy.toLocaleString()}×` : ''}</div>
       <div class="ll">
         ${l.url ? `<a href="${esc(l.url)}" target="_blank" rel="noopener">${l.doi ? 'DOI' : 'Link'}</a>` : ''}
         ${l.oaUrl ? `<a href="${esc(l.oaUrl)}" target="_blank" rel="noopener">Open PDF</a>` : ''}
@@ -469,6 +508,7 @@ function renderThread(t, el = threadsEl.querySelector(`[data-id="${t.id}"]`)) {
 // "17.6k in · 15.1k cached · 427 out" under an answer; full breakdown on hover.
 const kTok = (n) => (n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + 'k' : String(n));
 function usageLine(u) {
+  if (![u.input, u.cacheWrite, u.cacheRead, u.output].every(Number.isFinite)) return '';
   const total = u.input + u.cacheWrite + u.cacheRead;
   const tip = [
     `Read from cache: ${u.cacheRead.toLocaleString()} tokens (cheap)`,
@@ -483,11 +523,16 @@ let rafPending = new Set();
 function scheduleRender(t) {
   if (rafPending.has(t)) return;
   rafPending.add(t);
-  requestAnimationFrame(() => { rafPending.delete(t); renderThread(t); });
+  requestAnimationFrame(() => {
+    rafPending.delete(t);
+    if (S?.threads.includes(t)) renderThread(t);
+  });
 }
 
 async function runExchange(t, question) {
-  const paperId = S.paper.id;
+  const state = S;
+  if (!state?.threadWriter || !state.threads.includes(t)) return;
+  const paperId = state.paper.id;
   const ex = { q: question, a: '', model: picker.model, effort: picker.effort, web: webFor(t.mode) };
   t.exchanges.push(ex);
   t.busy = true;
@@ -531,6 +576,7 @@ async function runExchange(t, question) {
         body.reference = { entries: m.entries, selectionIsEntry: m.selectionIsEntry, section: m.entries.length || m.selectionIsEntry ? '' : refs.section };
       }
     }
+    ctrl.signal.throwIfAborted();
     await streamAsk(body, {
       status: (d) => { t.status = d.text; scheduleRender(t); },
       restart: () => { ex.a = ''; scheduleRender(t); },
@@ -546,17 +592,13 @@ async function runExchange(t, question) {
   t.busy = false;
   t.status = null;
   t.ctrl = null;
-  if (!S || S.paper.id !== paperId) return;
+  if (S !== state || !state.threads.includes(t)) return;
   if (!ex.a && !t.error) t.error = 'No answer came back.';
   renderThread(t);
   persistThreads();
 }
 
-function persistThreads() {
-  if (!S) return;
-  const clean = S.threads.map(({ ctrl, busy, status, error, errorCode, ...rest }) => rest);
-  fetch(`/api/papers/${S.paper.id}/threads`, { method: 'PUT', body: JSON.stringify(clean) }).catch(() => {});
-}
+function persistThreads() { S?.threadWriter?.flush(); }
 
 // ------------------------------------------------------------ notes
 
@@ -580,7 +622,7 @@ function threadMarkdown(t, from) {
   if (!cont) {
     const lookups = Array.isArray(t.lookup) ? t.lookup.filter(Boolean) : t.lookup ? [t.lookup] : [];
     for (const l of lookups) {
-      const who = l.authors.slice(0, 3).join(', ') + (l.authors.length > 3 ? ' et al.' : '');
+      const who = (l.authors || []).slice(0, 3).join(', ') + (l.authors?.length > 3 ? ' et al.' : '');
       md += `**Cited work:** ${l.title}${l.year ? ` (${l.year})` : ''}${who ? ` — ${who}` : ''}${l.url ? ` · [link](${l.url})` : ''}\n\n`;
     }
   }
@@ -809,7 +851,7 @@ paperAsk.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
     e.preventDefault();
     const q = paperAsk.value.trim();
-    if (!q || !S) return;
+    if (!q || !S?.threadWriter) return;
     paperAsk.value = '';
     autosize(paperAsk);
     const page = pdf.viewer.currentPageNumber;
@@ -1259,12 +1301,12 @@ function deleteThread(t, el) {
   box.innerHTML = `Deleted <button class="toast-undo">Undo</button>`;
   box.hidden = false;
   const timer = setTimeout(() => (box.hidden = true), 5000);
-  const paperId = S.paper.id;
+  const state = S;
   box.querySelector('.toast-undo').onclick = () => {
     clearTimeout(timer);
     box.hidden = true;
-    if (!S || S.paper.id !== paperId) return;
-    S.threads.splice(Math.max(0, idx), 0, t);
+    if (S !== state) return;
+    state.threads.splice(Math.max(0, idx), 0, t);
     threadsEl.insertBefore(el, next && next.parentNode === threadsEl ? next : null);
     renderThreadsBar();
     persistThreads();
