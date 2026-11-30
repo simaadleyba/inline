@@ -12,3 +12,7 @@ cache/
 
 # Private planning notes (kept on this Mac only)
 ROADMAP.md
+AGENTS.local.md
+.env
+.env.*
+.claude/settings.local.json

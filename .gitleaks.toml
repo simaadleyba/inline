@@ -1,0 +1,15 @@
+# Gitleaks config: the default rules plus the key formats Inline handles.
+[extend]
+useDefault = true
+
+[[rules]]
+id = "anthropic-key"
+description = "Anthropic API key or OAuth token"
+regex = '''sk-ant-[a-z]+\d*-[A-Za-z0-9_\-]{20,}'''
+keywords = ["sk-ant-"]
+
+[[rules]]
+id = "notion-token"
+description = "Notion integration token"
+regex = '''\b(?:ntn_[A-Za-z0-9]{40,}|secret_[A-Za-z0-9]{43})\b'''
+keywords = ["ntn_", "secret_"]
