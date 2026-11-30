@@ -1,12 +1,13 @@
 // Highlights and notes on the PDF — drawn on the page, listed in the
 // Highlights tab, and mirrored into the paper's markdown notes file.
 import { api, esc, autosize } from './util.js';
+import { loadPaperList, trackPaperList } from './paper-list.js';
 
 const $ = (id) => document.getElementById(id);
 let ctx = null;          // { viewerEl, container, viewer(), switchTab(), onExplain(h) }
 let paperId = null;
 let list = [];
-let saveTimer = null;
+let session = null;
 let flashId = null;
 let pop = null;
 let flash = [];            // rects briefly flashed (e.g. a reference entry after a jump)
@@ -74,7 +75,16 @@ export async function hlLoad(id) {
   paperId = id;
   zlist = [];
   zSig = '';
-  list = (await api(`/api/papers/${id}/highlights`).catch(() => [])) || [];
+  const current = session = { writer: null, loading: true };
+  const url = `/api/papers/${id}/highlights`;
+  renderList();
+  const loaded = await loadPaperList(url);
+  if (session !== current) return;
+  current.loading = false;
+  if (loaded) {
+    list = loaded;
+    current.writer = trackPaperList(url, 'highlights', () => JSON.stringify(list));
+  }
   drawAll();
   renderList();
   if (isZoteroPaper(id)) loadZotero(id); // doesn't hold up opening the paper
@@ -110,7 +120,8 @@ async function loadZotero(id) {
 }
 
 export function hlUnload() {
-  flush();
+  session?.writer?.flush(true);
+  session = null;
   hidePop();
   hideTip();
   paperId = null;
@@ -128,7 +139,10 @@ export function hlShown() { $('hl-list').querySelectorAll('.hlc-note').forEach(a
 
 // ------------------------------------------------------------ create
 
+export const hlCanEdit = () => !!session?.writer;
+
 export function hlCreate({ range, text, page }, withNote) {
+  if (!hlCanEdit()) return null;
   const rects = rectsFromRange(range);
   if (!rects.length) return null;
   const h = { id: Math.random().toString(36).slice(2, 10), page: rects[0].page || page, text, note: '', rects, createdAt: Date.now() };
@@ -356,6 +370,13 @@ function renderList() {
   const total = list.length + zlist.length;
   if (badge) badge.textContent = total ? String(total) : '';
   if (!el) return;
+  if (session && !session.writer) {
+    const message = session.loading
+      ? '<div class="empty-hint"><p>Loading highlights…</p></div>'
+      : '<div class="empty-hint"><p>Couldn’t load Inline highlights.</p><p class="muted">Reopen the paper to try again.</p></div>';
+    el.innerHTML = message + (zlist.length ? zoteroGroup() : '');
+    return;
+  }
   if (!total) {
     el.innerHTML = `<div class="empty-hint"><p>No highlights yet.</p><p class="muted">Select text, then <kbd>H</kbd> to highlight or <kbd>N</kbd> to add a note.</p></div>`;
     return;
@@ -425,7 +446,7 @@ function onListInput(e) {
   if (!e.target.matches('.hlc-note')) return;
   autosize(e.target);
   const h = list.find((x) => x.id === e.target.closest('.hlc').dataset.id);
-  if (!h) return;
+  if (!hlCanEdit() || !h || (h.note || '') === e.target.value) return;
   const hadNote = !!h.note?.trim();
   h.note = e.target.value;
   if (hadNote !== !!h.note.trim()) drawPages(h.rects); // marker appears / disappears
@@ -460,6 +481,8 @@ function jumpTo(h) {
 }
 
 function remove(id) {
+  if (!hlCanEdit()) return;
+  const current = session;
   const idx = list.findIndex((x) => x.id === id);
   if (idx < 0) return;
   const [h] = list.splice(idx, 1);
@@ -473,7 +496,7 @@ function remove(id) {
   t.querySelector('.toast-undo').onclick = () => {
     clearTimeout(timer);
     t.hidden = true;
-    if (!paperId) return;
+    if (session !== current) return;
     list.splice(idx, 0, h);
     save();
     drawPages(h.rects);
@@ -483,19 +506,5 @@ function remove(id) {
 
 // ------------------------------------------------------------ persistence
 
-function save() {
-  clearTimeout(saveTimer);
-  const id = paperId;
-  saveTimer = setTimeout(() => put(id, list), 400);
-}
-function flush() {
-  if (!saveTimer || !paperId) return;
-  clearTimeout(saveTimer);
-  saveTimer = null;
-  put(paperId, list, true);
-}
-function put(id, data, keepalive = false) {
-  if (!id) return;
-  fetch(`/api/papers/${id}/highlights`, { method: 'PUT', body: JSON.stringify(data), keepalive }).catch(() => {});
-}
-addEventListener('pagehide', flush);
+function save() { session?.writer?.schedule(400); }
+addEventListener('pagehide', () => session?.writer?.flush(true));

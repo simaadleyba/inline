@@ -57,8 +57,14 @@ function claudeBin() {
 // ---------------------------------------------------------------- library db
 
 let db = { papers: {} };
-try { db = JSON.parse(fs.readFileSync(DB_FILE, 'utf8')); } catch {}
-db.papers ||= {};
+try {
+  db = JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
+  if (!isObject(db) || !isObject(db.papers) || !Object.values(db.papers).every(isObject)) {
+    throw new Error('Invalid paper records');
+  }
+} catch (error) {
+  if (error.code !== 'ENOENT') throw new Error('Cannot read the library database. The existing file was left untouched.', { cause: error });
+}
 
 let saveTimer = null;
 function saveDbNow() {
@@ -156,7 +162,11 @@ function syncLibrary() {
   const seen = new Set();
   let changed = false;
   const attach = (p, f, fp) => {
-    if (p.file !== f.rel) { p.file = f.rel; changed = true; }
+    if (p.file !== f.rel) {
+      if (p.notesFile) p.legacyNoteSource ||= noteSource(p);
+      p.file = f.rel;
+      changed = true;
+    }
     if (p.size !== f.size || p.mtimeMs !== f.mtimeMs) {
       if (p.size !== f.size) p.fp = fp || null; // contents changed; refresh lazily
       Object.assign(p, { size: f.size, mtimeMs: f.mtimeMs });
@@ -373,7 +383,9 @@ function notesFileFor(p) {
   }
   const taken = new Set(Object.values(db.papers).map((x) => x.notesFile).filter(Boolean));
   let name = path.posix.join(dir, seg(p.title) + '.md');
-  for (let i = 2; taken.has(name); i++) name = path.posix.join(dir, `${seg(p.title)} (${i}).md`);
+  for (let i = 2; taken.has(name) || fs.existsSync(path.join(notesDir(), name)); i++) {
+    name = path.posix.join(dir, `${seg(p.title)} (${i}).md`);
+  }
   return name;
 }
 
@@ -687,22 +699,175 @@ async function handleAsk(req, res) {
   kill = runClaude({ ...common, ...callbacks });
 }
 
+// ---------------------------------------------------------------- saved annotations
+
+const SAVED_LISTS = { threads: THREADS_DIR, highlights: HIGHLIGHTS_DIR, memos: MEMOS_DIR };
+function isObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+const isString = (value) => typeof value === 'string';
+const optionalString = (value) => value == null || isString(value);
+const isPage = (value) => Number.isSafeInteger(value) && value > 0;
+const optionalTimestamp = (value) => value == null || Number.isFinite(value);
+const validReference = (entry) => isObject(entry) && isString(entry.title) &&
+  (entry.authors == null || (Array.isArray(entry.authors) && entry.authors.every(isString)));
+const validLookup = (value) => value == null || (Array.isArray(value)
+  ? value.every((entry) => entry == null || validReference(entry)) : validReference(value));
+
+function validSavedList(kind, list) {
+  if (!Array.isArray(list)) return false;
+  const ids = new Set();
+  return list.every((item) => {
+    if (!isObject(item) || !isString(item.id) || !item.id || ids.has(item.id) ||
+        !optionalTimestamp(item.createdAt) || !(item.page == null || isPage(item.page))) return false;
+    ids.add(item.id);
+    if (kind === 'memos') return isString(item.text) && optionalTimestamp(item.updatedAt);
+    if (kind === 'highlights') {
+      return isPage(item.page) && isString(item.text) && optionalString(item.note) &&
+        Array.isArray(item.rects) && item.rects.length > 0 && item.rects.every((rect) =>
+          isObject(rect) && isPage(rect.page) && [rect.x, rect.y, rect.w, rect.h].every(Number.isFinite));
+    }
+    return optionalString(item.selection) && optionalString(item.mode) && validLookup(item.lookup) &&
+      Array.isArray(item.exchanges) && item.exchanges.every((exchange) =>
+        isObject(exchange) && optionalString(exchange.q) && optionalString(exchange.a));
+  });
+}
+
+function savedListFile(kind, id) {
+  return path.join(SAVED_LISTS[kind], id + '.json');
+}
+
+function readSavedList(kind, id) {
+  let content;
+  try { content = fs.readFileSync(savedListFile(kind, id), 'utf8'); }
+  catch (error) {
+    if (error.code === 'ENOENT') return [];
+    throw new Error(`Couldn't read the saved ${kind}.`, { cause: error });
+  }
+  let list;
+  try { list = JSON.parse(content); } catch {}
+  if (!validSavedList(kind, list)) throw new Error(`The saved ${kind} are corrupt. They were left untouched.`);
+  return list;
+}
+
 // ---------------------------------------------------------------- notes file
 
-async function ensureNotesFile(paper) {
-  const rec = recordFor(paper.id);
-  if (!rec.notesFile) { rec.notesFile = notesFileFor(paper); saveDb(); }
-  const file = path.join(notesDir(), rec.notesFile);
-  await fsp.mkdir(path.dirname(file), { recursive: true });
-  if (!fs.existsSync(file)) {
-    const byline = paper.authorList?.length ? paper.authorList.join(', ') + (paper.year ? ` (${paper.year})` : '') : paper.authors;
-    const group = paper.source === 'zotero' ? zotero()?.libraries.find((l) => l.libraryID === paper.libraryID)?.groupID : null;
-    const src = paper.source === 'zotero'
-      ? `Zotero: [open item](zotero://select/${group ? `groups/${group}` : 'library'}/items/${paper.key})${paper.doi ? ` · DOI: [${paper.doi}](https://doi.org/${paper.doi})` : ''}`
-      : `Source: \`${tildify(path.join(libraryDir(), paper.file))}\``;
-    await fsp.writeFile(file, `# ${paper.title}\n\n${byline ? `_${byline}_\n\n` : ''}${src}\n\n`);
+function noteSource(paper) {
+  if (paper.source !== 'zotero') return 'Source: `' + tildify(path.join(libraryDir(), paper.file)) + '`';
+  const group = zotero()?.libraries.find((l) => l.libraryID === paper.libraryID)?.groupID;
+  return `Zotero: [open item](zotero://select/${group ? `groups/${group}` : 'library'}/items/${paper.key})`;
+}
+
+function notesPathFor(relative) {
+  if (typeof relative !== 'string' || path.isAbsolute(relative) ||
+      relative.split('/').some((part) => !part || part === '.' || part === '..')) {
+    throw new Error('Invalid notes filename');
+  }
+  let file = notesDir();
+  for (const part of relative.split('/')) {
+    file = path.join(file, part);
+    const entry = fs.lstatSync(file, { throwIfNoEntry: false });
+    if (entry?.isSymbolicLink()) throw new Error('Notes paths cannot use symbolic links');
   }
   return file;
+}
+
+const noteOwner = (paper) => `<!-- inline:paper:${paper.id} -->`;
+
+function readOwnedNotes(paper) {
+  const name = recordFor(paper.id)?.notesFile;
+  if (!name) return null;
+  const file = notesPathFor(name);
+  let markdown;
+  try { markdown = fs.readFileSync(file, 'utf8'); }
+  catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  }
+  const claimedByAnother = Object.entries(db.papers).some(([id, rec]) => id !== paper.id && rec.notesFile === name);
+  const marker = markdown.match(/^<!-- inline:paper:[\w-]+ -->/);
+  const headerEnd = firstSectionAt(markdown);
+  const header = markdown.slice(0, headerEnd < 0 ? undefined : headerEnd);
+  const source = noteSource(paper);
+  const legacyOwner = header.split(/\r?\n/).some((line) =>
+    line === source || (paper.source === 'zotero' && line.startsWith(source + ' · DOI: ')) ||
+    (paper.source === 'local' && line === recordFor(paper.id).legacyNoteSource));
+  if (claimedByAnother || !(marker ? marker[0] === noteOwner(paper) : legacyOwner)) {
+    throw new Error('The existing Markdown file could not be verified as belonging to this paper. It was left untouched.');
+  }
+  return { file, markdown };
+}
+
+function ensureNotesFile(paper) {
+  const rec = recordFor(paper.id);
+  const existing = readOwnedNotes(paper);
+  if (existing) return existing;
+  const byline = paper.authorList?.length ? paper.authorList.join(', ') + (paper.year ? ` (${paper.year})` : '') : paper.authors;
+  const doi = paper.source === 'zotero' && paper.doi ? ` · DOI: [${paper.doi}](https://doi.org/${paper.doi})` : '';
+  const markdown = `${noteOwner(paper)}\n# ${paper.title}\n\n${byline ? `_${byline}_\n\n` : ''}${noteSource(paper)}${doi}\n\n`;
+  for (;;) {
+    const name = rec.notesFile || notesFileFor(paper);
+    const file = notesPathFor(name);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    try { fs.writeFileSync(file, markdown, { flag: 'wx' }); }
+    catch (error) {
+      if (error.code === 'EEXIST' && !rec.notesFile) continue;
+      throw error;
+    }
+    rec.notesFile = name;
+    saveDbNow();
+    return { file, markdown };
+  }
+}
+
+function replaceNotesFile(file, markdown) {
+  const tmp = file + '.' + crypto.randomUUID() + '.tmp';
+  try {
+    fs.writeFileSync(tmp, markdown, { flag: 'wx', mode: fs.statSync(file).mode & 0o777 });
+    fs.renameSync(tmp, file);
+  } finally {
+    try { fs.unlinkSync(tmp); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+  }
+}
+
+function withNoteOwner(paper, markdown) {
+  const marker = noteOwner(paper);
+  return markdown.startsWith(marker) ? markdown : marker + '\n' + markdown;
+}
+
+function migrateLegacyNotes() {
+  for (const rec of Object.values(db.papers)) {
+    if (!rec.notesFile) continue;
+    try {
+      const paper = getPaper(rec.id);
+      const current = paper && readOwnedNotes(paper);
+      if (!current) continue;
+      const marked = withNoteOwner(paper, current.markdown);
+      if (marked !== current.markdown) replaceNotesFile(current.file, marked);
+    } catch (error) {
+      console.warn('[notes] Could not verify or migrate notes for', rec.id, error.message);
+    }
+  }
+}
+
+function writeNotes(paper, current, markdown) {
+  if (markdown === current.markdown) {
+    const marked = withNoteOwner(paper, markdown);
+    if (marked !== markdown) replaceNotesFile(current.file, marked);
+    return;
+  }
+  // Journal the pending sync before replacing the local file, so an exit
+  // immediately after writing the notes cannot strand the edit.
+  const rec = recordFor(paper.id);
+  const previous = rec.notionPending;
+  const pending = queueNotionSync(paper.id);
+  try {
+    replaceNotesFile(current.file, withNoteOwner(paper, markdown));
+  } catch (error) {
+    if (pending) { rec.notionPending = previous; saveDbNow(); }
+    throw error;
+  }
+  if (pending) armNotionSync(paper.id);
 }
 
 // Where the first section of a notes file starts: a section's marker comes
@@ -725,11 +890,11 @@ const zoteroAnnotationsFor = (paper) => (paper.source === 'zotero' ? zotero()?.a
 const ZOTERO_SUB = '### From Zotero';
 const ZOTERO_KIND = { highlight: '', underline: ' · underline', note: ' · note' };
 
-async function syncHighlightsToNotes(paper, list, zann = zoteroAnnotationsFor(paper)) {
-  const existing = paper.notesFile ? path.join(notesDir(), paper.notesFile) : null;
-  if (!list.length && !zann.length && !(existing && fs.existsSync(existing))) return null;
-  const file = await ensureNotesFile(paper);
-  let md = await fsp.readFile(file, 'utf8');
+function syncHighlightsToNotes(paper, list, zann = zoteroAnnotationsFor(paper)) {
+  const existing = readOwnedNotes(paper);
+  if (!list.length && !zann.length && !existing) return null;
+  const current = existing || ensureNotesFile(paper);
+  let md = current.markdown;
   const items = [...list].sort((a, b) => a.page - b.page || (a.rects?.[0]?.y ?? 0) - (b.rects?.[0]?.y ?? 0));
   const quote = (t) => t.trim().split('\n').map((l) => '> ' + l).join('\n');
   // Annotations made in Zotero, below Inline's own (edited in Zotero, never here).
@@ -761,8 +926,8 @@ async function syncHighlightsToNotes(paper, list, zann = zoteroAnnotationsFor(pa
         : md.trimEnd() + '\n\n' + body + '\n';
     }
   }
-  await fsp.writeFile(file, md);
-  return file;
+  writeNotes(paper, current, md);
+  return current.file;
 }
 
 // Called when a Zotero paper is opened: if its Zotero annotations changed
@@ -771,25 +936,17 @@ async function syncHighlightsToNotes(paper, list, zann = zoteroAnnotationsFor(pa
 const annotationsHash = (zann) => crypto.createHash('sha1')
   .update(JSON.stringify(zann.map((z) => [z.key, z.type, z.text, z.comment, z.pageIndex, z.sortIndex]))).digest('hex').slice(0, 16);
 
-async function refreshZoteroNotes(paper, zann) {
+function refreshZoteroNotes(paper, zann) {
   const rec = recordFor(paper.id);
   const hash = zann.length ? annotationsHash(zann) : null;
-  const file = rec.notesFile ? path.join(notesDir(), rec.notesFile) : null;
-  const hasFile = !!(file && fs.existsSync(file));
-  // Also catch a notes file that was deleted or edited by hand since.
-  const inFile = hasFile && (await fsp.readFile(file, 'utf8')).includes(ZOTERO_SUB);
+  const existing = readOwnedNotes(paper);
+  const inFile = existing?.markdown.includes(ZOTERO_SUB);
   if ((rec.zoteroHash || null) === hash && (!hash || inFile)) return;
   if (!hash && !inFile) { delete rec.zoteroHash; saveDb(); return; }
-  let list = [];
-  try { list = JSON.parse(await fsp.readFile(path.join(HIGHLIGHTS_DIR, paper.id + '.json'), 'utf8')); } catch {}
-  const before = hasFile ? await fsp.readFile(file, 'utf8') : null;
-  const notesPath = await syncHighlightsToNotes(getPaper(paper.id), list, zann);
+  const list = readSavedList('highlights', paper.id);
+  syncHighlightsToNotes(paper, list, zann);
   if (hash) rec.zoteroHash = hash; else delete rec.zoteroHash;
   saveDb();
-  if (notesPath && (await fsp.readFile(notesPath, 'utf8')) !== before) {
-    console.log(`[zotero] annotations changed in "${paper.title.slice(0, 60)}", notes updated`);
-    scheduleNotionSync(paper.id, 2000);
-  }
 }
 
 const NOTES_START = '<!-- inline:notes -->';
@@ -797,12 +954,12 @@ const NOTES_END = '<!-- /inline:notes -->';
 
 // Keeps a "## Notes" section (free-standing notes about the paper) at the top
 // of the notes file, above "Highlights & notes" and any saved Claude answers.
-async function syncMemosToNotes(paper, list) {
-  const existing = paper.notesFile ? path.join(notesDir(), paper.notesFile) : null;
+function syncMemosToNotes(paper, list) {
+  const existing = readOwnedNotes(paper);
   const notes = list.filter((n) => n.text?.trim());
-  if (!notes.length && !(existing && fs.existsSync(existing))) return null;
-  const file = await ensureNotesFile(paper);
-  let md = await fsp.readFile(file, 'utf8');
+  if (!notes.length && !existing) return null;
+  const current = existing || ensureNotesFile(paper);
+  let md = current.markdown;
   const fmtDate = (t) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
   const body = notes.length
     ? `${NOTES_START}\n## Notes\n\n` +
@@ -820,8 +977,8 @@ async function syncMemosToNotes(paper, list) {
     const at = firstSectionAt(md);
     md = at >= 0 ? md.slice(0, at) + body + '\n\n---\n\n' + md.slice(at) : md.trimEnd() + '\n\n' + body + '\n';
   }
-  await fsp.writeFile(file, md);
-  return file;
+  writeNotes(paper, current, md);
+  return current.file;
 }
 
 const Q_START = '<!-- inline:questions -->';
@@ -852,14 +1009,14 @@ function companionMarkdown(t) {
   return parts.join('\n\n');
 }
 
-async function syncCompanionToNotes(paper, threads) {
-  const existing = paper.notesFile ? path.join(notesDir(), paper.notesFile) : null;
+function syncCompanionToNotes(paper, threads) {
+  const existing = readOwnedNotes(paper);
   const items = (threads || [])
     .filter((t) => t.exchanges?.some((x) => x.a?.trim()))
     .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-  if (!items.length && !(existing && fs.existsSync(existing))) return null;
-  const file = await ensureNotesFile(paper);
-  let md = await fsp.readFile(file, 'utf8');
+  if (!items.length && !existing) return null;
+  const current = existing || ensureNotesFile(paper);
+  let md = current.markdown;
   const body = items.length ? `${Q_START}\n## Companion\n\n${items.map(companionMarkdown).join('\n\n***\n\n')}\n\n${Q_END}` : '';
   const a = md.indexOf(Q_START), b = md.indexOf(Q_END);
   if (a >= 0 && b > a) {
@@ -877,8 +1034,8 @@ async function syncCompanionToNotes(paper, threads) {
       md = at >= 0 ? md.slice(0, at) + body + '\n\n---\n\n' + md.slice(at) : md.trimEnd() + '\n\n' + body + '\n';
     }
   }
-  await fsp.writeFile(file, md);
-  return file;
+  writeNotes(paper, current, md);
+  return current.file;
 }
 
 // ---------------------------------------------------------------- Notion sync
@@ -886,38 +1043,69 @@ async function syncCompanionToNotes(paper, threads) {
 const notionTimers = new Map();
 const notionRuns = new Map(); // paperId -> promise of the running sync
 
-// Called whenever a paper's notes change; syncs once things settle.
-function scheduleNotionSync(id, delay = 8000) {
-  if (!loadNotionConfig(S.notionConfig())) return;
-  console.log(`[notion] change in ${id}, syncing in ${delay / 1000}s`);
+const normalizeNotionId = (id) => String(id).replace(/-/g, '').toLowerCase();
+
+function queueNotionSync(id) {
+  const cfg = loadNotionConfig(S.notionConfig());
+  if (!cfg) return null;
+  const rec = recordFor(id);
+  const pending = { parentPageId: normalizeNotionId(cfg.parentPageId), revision: crypto.randomUUID() };
+  const previous = rec.notionPending;
+  rec.notionPending = pending;
+  try { saveDbNow(); }
+  catch (error) { rec.notionPending = previous; throw error; }
+  return pending;
+}
+
+function cancelNotionTimer(id) {
   clearTimeout(notionTimers.get(id));
-  notionTimers.set(id, setTimeout(() => { notionTimers.delete(id); runNotionSync(id); }, delay));
+  notionTimers.delete(id);
+}
+
+function armNotionSync(id, delay = 8000) {
+  cancelNotionTimer(id);
+  notionTimers.set(id, setTimeout(() => {
+    notionTimers.delete(id);
+    runNotionSync(id).catch((error) => console.warn('[notion]', error.message));
+  }, delay));
+}
+
+function retryPendingNotion() {
+  const cfg = loadNotionConfig(S.notionConfig());
+  if (!cfg) return;
+  const parent = normalizeNotionId(cfg.parentPageId);
+  for (const [id, rec] of Object.entries(db.papers)) {
+    if (rec.notionPending?.parentPageId === parent && !notionRuns.has(id) && !notionTimers.has(id)) {
+      armNotionSync(id, 0);
+    }
+  }
 }
 
 function runNotionSync(id) {
   const prev = notionRuns.get(id) || Promise.resolve();
-  const run = prev.then(async () => {
+  const run = prev.catch(() => {}).then(async () => {
     const cfg = loadNotionConfig(S.notionConfig());
+    const rec = db.papers[id];
+    const pending = rec?.notionPending;
+    if (!cfg || !pending || pending.parentPageId !== normalizeNotionId(cfg.parentPageId)) return;
     const paper = getPaper(id);
-    if (!cfg || !paper) return;
-    const rec = recordFor(id);
-    const file = rec.notesFile ? path.join(notesDir(), rec.notesFile) : null;
-    if (!file || !fs.existsSync(file)) return; // nothing written for this paper yet
+    if (!paper) return;
     rec.notion ||= {};
-    // Pointed at a different "Reading notes" page: start a fresh subpage there.
-    const norm = (x) => String(x).replace(/-/g, '').toLowerCase();
-    if (rec.notion.parentPageId && norm(rec.notion.parentPageId) !== norm(cfg.parentPageId)) rec.notion = {};
+    if (rec.notion.parentPageId && normalizeNotionId(rec.notion.parentPageId) !== pending.parentPageId) rec.notion = {};
     rec.notion.parentPageId = cfg.parentPageId;
     try {
-      await syncPaper(cfg, paper, await fsp.readFile(file, 'utf8'), rec.notion);
-      console.log(`[notion] synced "${paper.title.slice(0, 60)}"`);
+      const current = readOwnedNotes(paper);
+      if (!current) throw new Error('The local notes file is unavailable.');
+      await syncPaper(cfg, paper, current.markdown, rec.notion, saveDbNow);
+      if (rec.notionPending === pending) delete rec.notionPending;
+      console.log('[notion] synced', id);
     } catch (e) {
       rec.notion.error = e.status === 404 || e.code === 'object_not_found'
         ? "Can't reach the Reading notes page. Is it still shared with the Inline integration?"
         : e.code === 'unauthorized' ? 'The Notion key was rejected. It may have been regenerated.' : e.message;
       console.warn('[notion]', e.message);
     }
-    saveDb();
+    saveDbNow();
   });
   const tracked = run.finally(() => { if (notionRuns.get(id) === tracked) notionRuns.delete(id); });
   notionRuns.set(id, tracked);
@@ -931,7 +1119,8 @@ function notionStatus(id) {
   return {
     configured: !!loadNotionConfig(S.notionConfig()),
     hasNotes: !!(file && fs.existsSync(file)),
-    syncing: notionRuns.has(id) || notionTimers.has(id),
+    pending: !!rec?.notionPending,
+    syncing: notionRuns.has(id),
     syncedAt: st.syncedAt || null,
     url: st.url || null,
     error: st.error || null,
@@ -1011,6 +1200,7 @@ async function patchSettings(req, res) {
     }
     patch.zotero = z;
   }
+  if ('libraryDir' in patch || 'notesDir' in patch || 'zotero' in patch) migrateLegacyNotes();
   S.updateSettings(patch);
   if ('libraryDir' in patch) invalidateWalk();
   return sendJson(res, 200, settingsView());
@@ -1054,6 +1244,7 @@ async function setNotion(req, res) {
   if (!v.ok) return fail(res, v.error === 'network' ? 502 : 400, v.error, v.message, v.field || (v.error === 'bad_token' ? 'token' : v.error === 'network' ? undefined : 'page'));
   S.setSecret('notionToken', token);
   S.updateSettings({ notion: { parentPageId: v.pageId, pageTitle: v.pageTitle, pageUrl: v.pageUrl, disconnected: false } });
+  retryPendingNotion();
   return sendJson(res, 200, { ok: true, ...settingsView() });
 }
 
@@ -1111,20 +1302,32 @@ async function route(req, res) {
 
   // Rebuilds every paper's notes file from its saved data and syncs each to Notion.
   if (p === '/api/backfill' && req.method === 'POST') {
-    const readList = async (dir, id) => { try { return JSON.parse(await fsp.readFile(path.join(dir, id + '.json'), 'utf8')); } catch { return []; } };
     const ids = new Set();
     for (const dir of [THREADS_DIR, HIGHLIGHTS_DIR, MEMOS_DIR]) for (const f of fs.readdirSync(dir)) if (f.endsWith('.json')) ids.add(f.slice(0, -5));
     const results = [];
     for (const id of ids) {
+      if (!/^[\w-]{3,40}$/.test(id)) continue;
       const paper = getPaper(id);
       if (!paper) { results.push({ id, skipped: 'paper not found' }); continue; }
-      await syncMemosToNotes(paper, await readList(MEMOS_DIR, id));
-      await syncHighlightsToNotes(paper, await readList(HIGHLIGHTS_DIR, id));
-      await syncCompanionToNotes(paper, await readList(THREADS_DIR, id));
-      const p2 = getPaper(id);
-      const hasFile = p2.notesFile && fs.existsSync(path.join(notesDir(), p2.notesFile));
-      if (hasFile && loadNotionConfig(S.notionConfig())) await runNotionSync(id);
-      results.push({ id, title: paper.title.slice(0, 60), notes: hasFile ? p2.notesFile : null, notion: db.papers[id]?.notion?.error || (hasFile ? 'synced' : '-') });
+      try {
+        // Validate all source lists before changing any section of the notes.
+        const memos = readSavedList('memos', id);
+        const highlights = readSavedList('highlights', id);
+        const threads = readSavedList('threads', id);
+        syncMemosToNotes(paper, memos);
+        syncHighlightsToNotes(paper, highlights);
+        syncCompanionToNotes(paper, threads);
+        const record = recordFor(id);
+        const notes = record.notesFile || null;
+        if (notes && queueNotionSync(id)) {
+          cancelNotionTimer(id);
+          await runNotionSync(id);
+        }
+        results.push({ id, title: paper.title.slice(0, 60), notes,
+          notion: record.notion?.error || (record.notion?.syncedAt && !record.notionPending ? 'synced' : '-') });
+      } catch (error) {
+        results.push({ id, skipped: error.message });
+      }
     }
     return sendJson(res, 200, results);
   }
@@ -1233,7 +1436,7 @@ async function route(req, res) {
     if (sub === 'zotero-annotations' && req.method === 'GET') {
       // Read-only: Zotero's annotations on this PDF, from the fresh copy of its database.
       const zann = zoteroAnnotationsFor(paper);
-      await refreshZoteroNotes(paper, zann).catch((e) => console.warn('[zotero] notes update failed:', e.message));
+      try { refreshZoteroNotes(paper, zann); } catch (e) { console.warn('[zotero] notes update failed:', e.message); }
       return sendJson(res, 200, zann);
     }
     if (sub === 'thumb') {
@@ -1241,72 +1444,50 @@ async function route(req, res) {
       if (req.method === 'POST') { await fsp.writeFile(file, await readBody(req, 10 * 1024 * 1024)); return sendJson(res, 200, { ok: true }); }
       return sendFile(res, file, { 'Cache-Control': 'max-age=86400' });
     }
-    if (sub === 'threads') {
-      const file = path.join(THREADS_DIR, paper.id + '.json');
+    if (Object.hasOwn(SAVED_LISTS, sub)) {
       if (req.method === 'PUT') {
-        const raw = await readBody(req, 20 * 1024 * 1024);
-        await fsp.writeFile(file, raw);
-        let threads = [];
-        try { threads = JSON.parse(raw.toString('utf8')); } catch {}
-        const before = paper.notesFile && fs.existsSync(path.join(notesDir(), paper.notesFile)) ? await fsp.readFile(path.join(notesDir(), paper.notesFile), 'utf8') : null;
-        const notesPath = await syncCompanionToNotes(paper, threads);
-        // Only sync to Notion if the questions section actually changed.
-        if (notesPath && (await fsp.readFile(notesPath, 'utf8')) !== before) scheduleNotionSync(paper.id);
-        return sendJson(res, 200, { ok: true });
+        const raw = await readBody(req, (sub === 'memos' ? 5 : 20) * 1024 * 1024);
+        let list;
+        try { list = JSON.parse(raw.toString('utf8')); } catch {}
+        if (!validSavedList(sub, list)) return fail(res, 400, 'invalid_annotations', `Invalid ${sub}.`);
+        // An unreadable or corrupt file must never be treated as an empty list.
+        readSavedList(sub, paper.id);
+        S.writeJsonAtomic(savedListFile(sub, paper.id), list);
+        const updateNotes = { threads: syncCompanionToNotes, memos: syncMemosToNotes, highlights: syncHighlightsToNotes };
+        try {
+          const notesPath = updateNotes[sub](paper, list);
+          return sendJson(res, 200, { ok: true, path: notesPath });
+        } catch (error) {
+          console.warn('[notes]', error.message);
+          return sendJson(res, 200, { ok: true, path: null,
+            warning: 'Saved locally, but the Markdown notes could not be updated.' });
+        }
       }
-      if (!fs.existsSync(file)) return sendJson(res, 200, []);
-      return sendFile(res, file);
-    }
-    if (sub === 'memos') {
-      const file = path.join(MEMOS_DIR, paper.id + '.json');
-      if (req.method === 'PUT') {
-        const list = JSON.parse((await readBody(req, 5 * 1024 * 1024)).toString('utf8') || '[]');
-        await fsp.writeFile(file, JSON.stringify(list, null, 1));
-        const notesPath = await syncMemosToNotes(paper, list);
-        scheduleNotionSync(paper.id);
-        return sendJson(res, 200, { ok: true, path: notesPath });
-      }
-      if (!fs.existsSync(file)) return sendJson(res, 200, []);
-      return sendFile(res, file);
+      if (req.method === 'GET') return sendJson(res, 200, readSavedList(sub, paper.id));
     }
     if (sub === 'notion') {
-      if (req.method === 'POST') {
-        clearTimeout(notionTimers.get(paper.id));
-        notionTimers.delete(paper.id);
+      if (req.method === 'POST' && readOwnedNotes(paper) && queueNotionSync(paper.id)) {
+        cancelNotionTimer(paper.id);
         await runNotionSync(paper.id);
-        return sendJson(res, 200, { ...notionStatus(paper.id), syncing: false });
       }
       return sendJson(res, 200, notionStatus(paper.id));
     }
     if (sub === 'opennotes' && req.method === 'POST') {
-      // Opens the paper's notes file in your default Markdown app.
-      const file = await ensureNotesFile(paper);
+      const { file } = ensureNotesFile(paper);
       spawn('open', [file], { stdio: 'ignore', detached: true }).unref();
       return sendJson(res, 200, { ok: true, path: file });
     }
-    if (sub === 'highlights') {
-      const file = path.join(HIGHLIGHTS_DIR, paper.id + '.json');
-      if (req.method === 'PUT') {
-        const list = JSON.parse((await readBody(req, 20 * 1024 * 1024)).toString('utf8') || '[]');
-        await fsp.writeFile(file, JSON.stringify(list, null, 1));
-        const notesPath = await syncHighlightsToNotes(paper, list);
-        scheduleNotionSync(paper.id);
-        return sendJson(res, 200, { ok: true, path: notesPath });
-      }
-      if (!fs.existsSync(file)) return sendJson(res, 200, []);
-      return sendFile(res, file);
-    }
     if (sub === 'notes') {
       if (req.method === 'POST') {
-        const file = await ensureNotesFile(paper);
         const { markdown } = await readJson(req);
-        await fsp.appendFile(file, markdown.trim() + '\n\n---\n\n');
-        scheduleNotionSync(paper.id);
-        return sendJson(res, 200, { ok: true, path: file });
+        if (typeof markdown !== 'string' || !markdown.trim()) return fail(res, 400, 'invalid_markdown', 'A note needs text.');
+        const current = ensureNotesFile(paper);
+        writeNotes(paper, current, current.markdown + markdown.trim() + '\n\n---\n\n');
+        return sendJson(res, 200, { ok: true, path: current.file });
       }
-      const file = paper.notesFile ? path.join(notesDir(), paper.notesFile) : null;
-      if (!file || !fs.existsSync(file)) return sendJson(res, 200, { markdown: '', path: null, willBe: path.join(notesDir(), notesFileFor(paper)) });
-      return sendJson(res, 200, { markdown: await fsp.readFile(file, 'utf8'), path: file });
+      const current = readOwnedNotes(paper);
+      if (!current) return sendJson(res, 200, { markdown: '', path: null, willBe: notesPathFor(notesFileFor(paper)) });
+      return sendJson(res, 200, { markdown: current.markdown, path: current.file });
     }
     return sendJson(res, 404, { error: 'not found' });
   }
@@ -1360,6 +1541,8 @@ server.on('error', (e) => {
 
 server.listen(PORT, '127.0.0.1', () => {
   syncLibrary();
+  migrateLegacyNotes();
+  retryPendingNotion();
   console.log(`Inline running at http://localhost:${PORT}`);
   console.log(`Data folder: ${HOME} (${MODE})`);
   console.log(`Papers folder: ${libraryDir()}`);

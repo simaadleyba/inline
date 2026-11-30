@@ -2,12 +2,13 @@
 // passage live with highlights; these are for everything else. Both end up in
 // the paper's markdown notes file.
 import { api, esc, autosize, toast } from './util.js';
+import { loadPaperList, trackPaperList } from './paper-list.js';
 
 const $ = (id) => document.getElementById(id);
 let ctx = null;      // { currentPage(), goToPage(n) }
 let paperId = null;
 let list = [];
-let saveTimer = null;
+let session = null;
 
 export function memoInit(opts) {
   ctx = opts;
@@ -25,7 +26,7 @@ export function memoInit(opts) {
     if (!e.target.matches('.memo-text')) return;
     autosize(e.target);
     const n = list.find((x) => x.id === e.target.closest('.memo').dataset.id);
-    if (!n) return;
+    if (!session?.writer || !n || n.text === e.target.value) return;
     n.text = e.target.value;
     n.updatedAt = Date.now();
     save();
@@ -35,8 +36,9 @@ export function memoInit(opts) {
   });
   el.addEventListener('focusout', (e) => {
     // A note emptied out and left behind is removed.
-    if (!e.target.matches('.memo-text') || e.target.value.trim()) return;
+    if (!session?.writer || !e.target.matches('.memo-text') || e.target.value.trim()) return;
     const id = e.target.closest('.memo').dataset.id;
+    if (!list.some((x) => x.id === id)) return;
     list = list.filter((x) => x.id !== id);
     save();
     render();
@@ -61,13 +63,23 @@ export function memoInit(opts) {
 
 export async function memoLoad(id) {
   paperId = id;
-  list = (await api(`/api/papers/${id}/memos`).catch(() => [])) || [];
+  const current = session = { writer: null, loading: true };
+  const url = `/api/papers/${id}/memos`;
+  render();
+  const loaded = await loadPaperList(url);
+  if (session !== current) return;
+  current.loading = false;
+  if (loaded) {
+    list = loaded;
+    current.writer = trackPaperList(url, 'notes', () => JSON.stringify(list));
+  }
   render();
   refreshNotion();
 }
 
 export function memoUnload() {
-  flush();
+  session?.writer?.flush(true);
+  session = null;
   paperId = null;
   list = [];
   render();
@@ -81,7 +93,7 @@ export function memoShown() {
 
 function add(ta) {
   const text = ta.value.trim();
-  if (!text || !paperId) return;
+  if (!text || !session?.writer) return;
   list.unshift({ id: Math.random().toString(36).slice(2, 10), text, page: ctx.currentPage() || null, createdAt: Date.now(), updatedAt: Date.now() });
   ta.value = '';
   autosize(ta);
@@ -91,6 +103,8 @@ function add(ta) {
 }
 
 function remove(id) {
+  if (!session?.writer) return;
+  const current = session;
   const idx = list.findIndex((x) => x.id === id);
   if (idx < 0) return;
   const [n] = list.splice(idx, 1);
@@ -103,7 +117,7 @@ function remove(id) {
   t.querySelector('.toast-undo').onclick = () => {
     clearTimeout(timer);
     t.hidden = true;
-    if (!paperId) return;
+    if (session !== current) return;
     list.splice(idx, 0, n);
     save();
     render();
@@ -113,6 +127,13 @@ function remove(id) {
 function render() {
   const el = $('memo-list');
   if (!el) return;
+  $('memo-new').querySelectorAll('textarea, button').forEach((input) => { input.disabled = !session?.writer; });
+  if (session && !session.writer) {
+    el.innerHTML = session.loading
+      ? '<div class="empty-hint"><p>Loading notes…</p></div>'
+      : '<div class="empty-hint"><p>Couldn’t load notes.</p><p class="muted">Reopen the paper to try again.</p></div>';
+    return;
+  }
   if (!list.length) {
     el.innerHTML = `<div class="empty-hint"><p>No notes yet.</p><p class="muted">Write anything about this paper above. To note a specific passage, select it and press <kbd>N</kbd>.</p></div>`;
     return;
@@ -130,22 +151,8 @@ function render() {
   memoShown();
 }
 
-function save() {
-  clearTimeout(saveTimer);
-  const id = paperId, data = list;
-  saveTimer = setTimeout(() => { saveTimer = null; put(id, data); }, 400);
-}
-function flush() {
-  if (!saveTimer || !paperId) return;
-  clearTimeout(saveTimer);
-  saveTimer = null;
-  put(paperId, list, true);
-}
-function put(id, data, keepalive = false) {
-  if (!id) return;
-  fetch(`/api/papers/${id}/memos`, { method: 'PUT', body: JSON.stringify(data), keepalive }).catch(() => {});
-}
-addEventListener('pagehide', flush);
+function save() { session?.writer?.schedule(400); }
+addEventListener('pagehide', () => session?.writer?.flush(true));
 
 // ------------------------------------------------------------ Notion status
 
@@ -164,21 +171,23 @@ async function refreshNotion() {
   const row = $('notion-row');
   if (!row || !paperId) return;
   const id = paperId;
+  const current = session;
   let st;
   try { st = await api(`/api/papers/${id}/notion`); } catch { return; }
-  if (id !== paperId) return;
+  if (session !== current) return;
   row.hidden = !st.configured;
   if (!st.configured) return;
   const syncing = notionSyncing || st.syncing;
   let text;
   if (syncing) text = '<span class="ns-dot"></span>Syncing to Notion…';
+  else if (st.pending) text = 'Saved locally, pending sync' + (st.error ? ` <span class="ns-err">· ${esc(st.error)}</span>` : '');
   else if (st.error) text = `<span class="ns-err">Notion: ${esc(st.error)}</span>`;
   else if (st.syncedAt) text = `Synced to Notion · ${ago(st.syncedAt)}`;
   else if (!st.hasNotes) text = 'Syncs to Notion once you add a note or highlight';
   else text = 'Not synced to Notion yet';
   row.innerHTML = `<span class="ns-ico">${NOTION_ICON}</span><span class="ns-text">${text}</span>
     ${st.url ? `<a class="link-btn" href="${esc(st.url.replace('https://www.notion.so', 'https://app.notion.com'))}" target="_blank" rel="noopener">Open ↗</a>` : ''}
-    ${st.hasNotes && !syncing ? '<button type="button" class="link-btn" id="notion-sync">Sync now</button>' : ''}`;
+    ${(st.hasNotes || st.pending) && !syncing ? '<button type="button" class="link-btn" id="notion-sync">Sync now</button>' : ''}`;
   $('notion-sync')?.addEventListener('click', async () => {
     notionSyncing = true;
     refreshNotion();

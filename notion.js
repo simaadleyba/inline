@@ -10,6 +10,7 @@
 // fresh ones right after the header, so edits made below the footer survive.
 
 import fs from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
 
 const API = 'https://api.notion.com/v1';
 const VERSION = '2022-06-28';
@@ -111,11 +112,11 @@ export async function verifyNotion(token, link) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function call(cfg, method, path, body) {
+async function call(cfg, method, path, body, version = VERSION) {
   for (let attempt = 0; attempt < 4; attempt++) {
     const r = await fetch(API + path, {
       method,
-      headers: { Authorization: `Bearer ${cfg.token}`, 'Notion-Version': VERSION, 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${cfg.token}`, 'Notion-Version': version, 'Content-Type': 'application/json' },
       body: body ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout(20000),
     });
@@ -223,7 +224,7 @@ function infoBlocks(paper) {
 // The notes file without its own header (title, byline, source line).
 function notesBody(md) {
   const lines = md.split('\n');
-  let i = 0;
+  let i = /^<!-- inline:paper:[\w-]+ -->$/.test(lines[0]) ? 1 : 0;
   while (i < lines.length && (/^# /.test(lines[i]) || /^_.*_$/.test(lines[i].trim()) || /^(Zotero|Source):/.test(lines[i]) || !lines[i].trim())) i++;
   return lines.slice(i).join('\n').replace(/^\s*---\s*\n/, '');
 }
@@ -233,18 +234,30 @@ const headerBlock = () => ({ object: 'block', type: 'paragraph', paragraph: { ri
 
 // ---------------------------------------------------------------- sync
 
-// `state` is the paper's stored sync state ({ pageId, headerId, blockIds, url }); it is updated in place.
-export async function syncPaper(cfg, paper, md, state) {
-  const content = [...infoBlocks(paper), ...(md ? markdownToBlocks(notesBody(md)) : [])];
-  while (content.length && content[content.length - 1].type === 'divider') content.pop(); // the footer has its own
+const isGone = (e) => e.status === 404 || /archived/i.test(e.message);
+const paragraphText = (b) => b?.paragraph?.rich_text?.map((t) => t.plain_text ?? t.text?.content).join('');
 
-  if (state.pageId) {
+async function ensureSyncPage(cfg, paper, state, persist) {
+  if (state.pageId && state.headerId) {
     try {
-      // Refresh the header (also confirms the page and header still exist).
       await call(cfg, 'PATCH', `/blocks/${state.headerId}`, { paragraph: headerBlock().paragraph });
+      return;
     } catch (e) {
-      if (e.status === 404 || /archived/i.test(e.message)) Object.assign(state, { pageId: null, headerId: null, blockIds: [] });
-      else throw e;
+      if (!isGone(e)) throw e;
+      const page = await call(cfg, 'GET', `/pages/${state.pageId}`).catch((err) => {
+        if (!isGone(err)) throw err;
+        return null;
+      });
+      if (page && !page.archived && !page.in_trash) {
+        // Recover the anchor on this page and preserve all tracked content IDs.
+        state.headerId = null;
+      } else {
+        Object.assign(state, { pageId: null, headerId: null, url: null, blockIds: [] });
+        delete state.upload;
+        delete state.pendingDeleteIds;
+        delete state.cleanupContentHash;
+      }
+      persist();
     }
   }
 
@@ -258,28 +271,129 @@ export async function syncPaper(cfg, paper, md, state) {
         { object: 'block', type: 'paragraph', paragraph: { rich_text: [{ type: 'text', text: { content: 'Add your own notes below this line. Inline updates everything above it and never touches what you write here.' }, annotations: { italic: true, color: 'gray' } }] } },
       ],
     });
-    const kids = await call(cfg, 'GET', `/blocks/${page.id}/children?page_size=10`);
-    Object.assign(state, { pageId: page.id, url: page.url, headerId: kids.results[0].id, blockIds: [] });
+    Object.assign(state, { pageId: page.id, url: page.url, headerId: null, blockIds: [] });
+    persist();
   }
-  const oldIds = state.blockIds || [];
-  state.blockIds = [];
+  const kids = await call(cfg, 'GET', `/blocks/${state.pageId}/children?page_size=10`);
+  if (!Array.isArray(kids.results)) throw new Error('Could not read the Notion page blocks.');
+  const footer = kids.results.findIndex((b) => paragraphText(b)?.startsWith('Add your own notes below this line.'));
+  let header = kids.results.slice(0, footer < 0 ? undefined : footer)
+    .find((b) => paragraphText(b)?.startsWith('Synced from Inline · '));
+  if (!header?.id) {
+    // Put the replacement above all existing blocks, including personal notes.
+    // Use the API version that documents inserting at the start of a page.
+    const inserted = await call(cfg, 'PATCH', `/blocks/${state.pageId}/children`, {
+      children: [headerBlock()], position: { type: 'start' },
+    }, '2026-03-11');
+    header = inserted.results?.[0];
+    if (!header?.id) throw new Error('Could not restore the Inline header on the Notion page.');
+  }
+  state.headerId = header.id;
+  persist();
+}
 
-  // Write the fresh content right after the header, 100 blocks per request.
+const batchMarker = (id, edge) => `Inline sync ${edge} · ${id}`;
+
+function batchBlocks(children, batch, requireCreator = false) {
+  const start = children.findIndex((b) => paragraphText(b) === batchMarker(batch.id, 'start'));
+  const end = children.findIndex((b) => paragraphText(b) === batchMarker(batch.id, 'end'));
+  if (start < 0 && end < 0) return null;
+  const blocks = children.slice(start, end + 1);
+  const actor = blocks[0]?.created_by?.id;
+  if (start < 0 || end - start !== batch.size + 1 || (requireCreator && !actor) ||
+      blocks.some((b) => !b.id || (actor && b.created_by?.id !== actor))) {
+    throw new Error('Could not identify all blocks from the interrupted Notion upload.');
+  }
+  return blocks;
+}
+
+async function recoverBatch(cfg, pageId, batch) {
+  const children = [];
+  let cursor;
+  do {
+    const q = new URLSearchParams({ page_size: '100' });
+    if (cursor) q.set('start_cursor', cursor);
+    const page = await call(cfg, 'GET', `/blocks/${pageId}/children?${q}`);
+    if (!Array.isArray(page.results) || typeof page.has_more !== 'boolean' || (page.has_more && !page.next_cursor)) {
+      throw new Error('Could not read the Notion page after an interrupted upload.');
+    }
+    children.push(...page.results);
+    cursor = page.has_more ? page.next_cursor : null;
+  } while (cursor);
+  return batchBlocks(children, batch, true) || [];
+}
+
+async function deletePendingBlocks(cfg, state, persist) {
+  while (state.pendingDeleteIds?.length) {
+    const id = state.pendingDeleteIds[0];
+    try { await call(cfg, 'DELETE', `/blocks/${id}`); } catch (e) { if (!isGone(e)) throw e; }
+    state.pendingDeleteIds.shift();
+    persist();
+  }
+}
+
+// blockIds is the published generation. During replacement, upload owns the
+// partial generation and pendingDeleteIds holds retired blocks. Persist every
+// checkpoint before the next remote write so a restarted server can reconcile.
+export async function syncPaper(cfg, paper, md, state, persist) {
+  const content = [...infoBlocks(paper), ...(md ? markdownToBlocks(notesBody(md)) : [])];
+  while (content.at(-1)?.type === 'divider') content.pop(); // the footer has its own
+  const contentHash = createHash('sha256').update(JSON.stringify(content)).digest('hex');
+  await ensureSyncPage(cfg, paper, state, persist);
+
+  if (state.upload) {
+    const { blockIds, markerIds, batch } = state.upload;
+    // The request may have been applied even if the process lost its response.
+    // Only collect blocks bracketed by the batch's unique markers.
+    const recovered = batch ? await recoverBatch(cfg, state.pageId, batch) : [];
+    state.pendingDeleteIds = [...(state.pendingDeleteIds || []), ...blockIds, ...markerIds,
+      ...recovered.map((b) => b.id)];
+    delete state.upload;
+    persist();
+  }
+
+  await deletePendingBlocks(cfg, state, persist);
+  if (state.cleanupContentHash === contentHash) {
+    finishSync(state, persist);
+    return state;
+  }
+
+  const upload = { blockIds: [], markerIds: [] };
+  state.upload = upload;
+  // Two temporary markers per request let recovery identify a lost append
+  // response without touching unrelated blocks on the page.
   let after = state.headerId;
-  for (let i = 0; i < content.length; i += 100) {
-    const r = await call(cfg, 'PATCH', `/blocks/${state.pageId}/children`, { children: content.slice(i, i + 100), after });
-    const ids = r.results.map((b) => b.id);
-    // The response lists the page's children from the insertion point; keep just the new ones.
-    const created = ids.slice(0, Math.min(100, content.length - i));
-    state.blockIds.push(...created);
-    after = created[created.length - 1] || after;
+  for (let i = 0; i < content.length; i += 98) {
+    const chunk = content.slice(i, i + 98);
+    const batch = { id: randomUUID(), size: chunk.length };
+    upload.batch = batch;
+    persist();
+    const children = [block('paragraph', batchMarker(batch.id, 'start')), ...chunk,
+      block('paragraph', batchMarker(batch.id, 'end'))];
+    const response = await call(cfg, 'PATCH', `/blocks/${state.pageId}/children`, { children, after });
+    const created = batchBlocks(response.results || [], batch);
+    if (!created) throw new Error('Notion did not confirm the uploaded blocks.');
+    upload.blockIds.push(...created.slice(1, -1).map((b) => b.id));
+    upload.markerIds.push(created[0].id, created.at(-1).id);
+    after = created.at(-1).id;
+    delete upload.batch;
+    persist();
   }
-  // Only now remove what Inline wrote last time, so the page is never blank
-  // mid-sync. Blocks the reader already deleted in Notion are skipped.
-  for (const id of oldIds) {
-    try { await call(cfg, 'DELETE', `/blocks/${id}`); } catch (e) { if (e.status !== 404 && !/archived/i.test(e.message)) throw e; }
-  }
+
+  state.pendingDeleteIds = [...(state.blockIds || []), ...upload.markerIds];
+  state.blockIds = upload.blockIds;
+  state.cleanupContentHash = contentHash;
+  delete state.upload;
+  persist();
+  await deletePendingBlocks(cfg, state, persist);
+  finishSync(state, persist);
+  return state;
+}
+
+function finishSync(state, persist) {
+  delete state.cleanupContentHash;
+  delete state.pendingDeleteIds;
   state.syncedAt = Date.now();
   state.error = null;
-  return state;
+  persist();
 }
