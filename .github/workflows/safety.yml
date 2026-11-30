@@ -14,8 +14,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Check tracked files
         run: git ls-files -z | xargs -0 bin/check-private-files.sh
+      - name: Check every new commit
+        # A file added in one commit and deleted in a later one is still public in history.
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            range="${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
+          else
+            range="${{ github.event.before }}..${{ github.sha }}"
+            case "${{ github.event.before }}" in 0000000*) range="${{ github.sha }}";; esac
+          fi
+          git log -z --format= --name-only --diff-filter=ACR --no-renames "$range" \
+            | xargs -0 -r bin/check-private-files.sh
 
   secrets:
     name: No secrets (gitleaks)
