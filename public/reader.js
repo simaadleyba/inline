@@ -780,8 +780,10 @@ pageInput.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
   const n = parseInt(pageInput.value, 10);
   if (n >= 1 && n <= S.doc.numPages) pdf.viewer.currentPageNumber = n;
+  pageInput.value = pdf.viewer.currentPageNumber;
   pageInput.blur();
 });
+pageInput.addEventListener('blur', () => { if (pdf.viewer) pageInput.value = pdf.viewer.currentPageNumber; });
 // Renaming happens in the active tab (double-click its title); tabs.js hands the new name here.
 tabsSetRenameHandler((id, t) => {
   if (S?.paper.id === id) S.paper.title = t;
@@ -926,7 +928,11 @@ document.addEventListener('keydown', (e) => {
     if (mode) { e.preventDefault(); return act(mode); }
     if (k === 'escape') { hideToolbar(); window.getSelection()?.removeAllRanges(); return; }
   }
-  if (k === 'escape') toLibrary();
+  if (k === 'escape') {
+    const hp = document.getElementById('hl-pop');
+    if (hp && !hp.hidden) { hp.hidden = true; return; }
+    toLibrary();
+  }
   else if (k === 'i') toggleDark();
   else if (k === '+' || k === '=') zoom(1.15);
   else if (k === '-') zoom(1 / 1.15);
