@@ -1,3 +1,4 @@
+import './theme.js';
 import { showLibrary, lastNode } from './library.js';
 import { openReader, closeReader } from './reader.js';
 import { toast, esc } from './util.js';

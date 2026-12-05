@@ -4,6 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Inline</title>
+  <script>
+    // Theme before first paint (no flash). theme.js keeps it in step afterwards.
+    (function () {
+      var t = 'dark';
+      try { var v = JSON.parse(localStorage.getItem('inline:theme')); if (v === 'light' || v === 'dark' || v === 'system') t = v; } catch (e) {}
+      if (t === 'system') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', t);
+    })();
+  </script>
   <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
   <link rel="icon" href="/favicon-32.png?v=2" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
