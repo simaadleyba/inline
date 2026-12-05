@@ -1,0 +1,60 @@
+/* Settings page (a tab). The panels themselves are onboarding.js markup (.ob-*); this styles the page around them. */
+.set-nav { flex: 1; min-height: 0; overflow-y: auto; width: 248px; padding: 12px 8px; display: flex; flex-direction: column; gap: 1px; }
+.set-item { border: 0; background: transparent; text-align: left; font-family: var(--sans); width: 100%; }
+.set-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.set-version { padding: 4px 10px 6px; font: 11.5px var(--mono); color: var(--muted); }
+.set-update-msg { padding: 0 10px 4px 32px; min-height: 0; font-size: 12px; color: var(--text-2); }
+.set-update-msg:empty { display: none; }
+.crumbs .sep-root { color: var(--muted); }
+
+.set-scroll { flex: 1; overflow-y: auto; min-width: 0; padding: 28px 24px 56px; }
+.set-content { max-width: 640px; margin: 0 auto; }
+.set-title h1 { margin: 0; font: 650 22px/1.25 var(--sans); letter-spacing: -0.02em; }
+.set-title p { margin: 6px 0 22px; color: var(--text-2); font-size: 13.5px; line-height: 1.5; }
+.set-content .ob-body { padding: 0; }
+.set-content .ob-foot { padding: 14px 0 0; border-top: 0; justify-content: flex-start; }
+
+/* connection / status cards and form fields on the page */
+.set-content .ob-status { background: var(--bg-2); border-radius: 12px; padding: 14px 16px; }
+.set-content .ob-h { font-size: 17px; }
+.set-content .ob-input { background: var(--bg-2); }
+.set-content .ob-folder, .set-content .ob-opt-row, .set-content .ob-code, .set-content .ob-tree { background: var(--bg-2); }
+.set-content .ob-actions.left { margin-top: 16px; }
+.set-content .ob-sh { font-size: 16px; margin: 0 0 14px; }
+
+/* Notion "Connected to ..." card: room between the title and the sentence, and a larger sentence */
+.ob-sync { margin-top: 10px; font-size: 14px; line-height: 1.5; color: var(--text-2); }
+.ob-status .ob-st + .ob-sync { margin-top: 10px; }
+
+/* cards */
+.set-card { margin-top: 16px; padding: 18px 20px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--bg-2); }
+.set-card:first-child { margin-top: 0; }
+.set-label { font: 600 13.5px/1.3 var(--sans); color: var(--text); }
+.set-note { margin-top: 3px; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+.set-div { height: 1px; margin: 18px 0; background: var(--line); }
+.set-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.seg { display: inline-flex; padding: 2px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--bg); margin-top: 0; }
+.set-label + .set-note + .seg, .set-note + .seg { margin-top: 12px; }
+.seg button { height: 28px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; color: var(--text-2); font: 500 12.5px var(--sans); }
+.seg button:hover { color: var(--text); }
+.seg button.sel { background: var(--lg-sel); color: var(--text); font-weight: 600; }
+.set-models { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; }
+.set-model, .set-paper {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px 14px; text-align: left;
+  border: 1px solid var(--line-2); border-radius: 10px; background: var(--bg); color: var(--text);
+}
+.set-model:hover, .set-paper:hover { border-color: var(--line-hi); }
+.set-model.sel, .set-paper.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: var(--accent-dim); }
+.set-model-name { font: 600 13.5px var(--sans); }
+.set-model-desc { font-size: 12px; color: var(--muted); }
+.set-papers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.set-paper { padding: 10px; gap: 8px; }
+.set-paper-label { font: 500 12.5px var(--sans); }
+.pp { display: flex; flex-direction: column; gap: 5px; width: 100%; padding: 12px 14px; border-radius: 6px; border: 1px solid var(--line-2); }
+.pp.light { background: #ffffff; } .pp.dark { background: #1b1b1c; border-color: #333337; }
+.pp i { display: block; height: 4px; border-radius: 2px; background: #d6d6db; }
+.pp.dark i { background: #3b3b41; }
+.pp i.s { width: 62%; }
+.set-card button:focus-visible, .set-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 640px) { .set-models { grid-template-columns: 1fr; } }
+.seg button + button { border-left: 0; }

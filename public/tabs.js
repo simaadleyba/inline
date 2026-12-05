@@ -22,7 +22,9 @@ function load() {
 }
 
 let state = load();
-let view = 'library';        // which screen is showing: 'library' | 'reader'
+let view = 'library';        // which screen is showing: 'library' | 'reader' | 'settings'
+let settingsOpen = false;    // the Settings tab (not saved: it is a page, not a paper)
+let lastPlace = '';          // where Settings was opened from, so closing it returns there
 let editing = null;          // the tab title being renamed
 let renameHandler = null;    // (id, title) => void, set by the reader
 
@@ -41,6 +43,8 @@ export function tabsSetRenameHandler(fn) { renameHandler = fn; }
 // Which screen is showing. For the reader, `id` is the open paper.
 export function tabsShow(which, id = null) {
   view = which;
+  if (which === 'settings') { settingsOpen = true; state.active = null; }
+  else lastPlace = location.hash;
   if (which === 'reader' && id) state.active = id;
   if (which === 'library') state.active = null;
   save();
@@ -57,6 +61,14 @@ export function tabsOpened(paper) {
   view = 'reader';
   save();
   render();
+}
+
+// Close the Settings tab; if it is showing, go back to where it was opened from.
+export function tabsCloseSettings() {
+  settingsOpen = false;
+  if (view !== 'settings') return render();
+  const back = /^#\/(read|lib)\//.test(lastPlace) ? lastPlace : '#/lib/' + encodeURIComponent(lastNode());
+  if (location.hash === back) { view = 'library'; render(); } else location.hash = back;
 }
 
 export function tabsSetTitle(id, title) {
@@ -129,7 +141,7 @@ function render() {
   const bar = $('tabs');
   if (!bar || editing) return;
   $('btn-library').classList.toggle('active', view === 'library');
-  bar.replaceChildren(...state.list.map((t) => {
+  const tabs = state.list.map((t) => {
     const active = view === 'reader' && state.active === t.id;
     const el = document.createElement('div');
     el.className = 'doc-tab' + (active ? ' active' : '');
@@ -155,6 +167,29 @@ function render() {
     el.addEventListener('auxclick', (e) => { if (e.button === 1) { e.preventDefault(); closeTab(t.id); } });
     if (active) title.addEventListener('dblclick', () => startRename(title, t.id));
     return el;
-  }));
+  });
+  if (settingsOpen) {
+    const active = view === 'settings';
+    const el = document.createElement('div');
+    el.className = 'doc-tab settings-tab' + (active ? ' active' : '');
+    el.setAttribute('role', 'tab');
+    el.setAttribute('aria-selected', active);
+    el.title = 'Settings';
+    el.innerHTML = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"/></svg><span class="tab-title">Settings</span>';
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'tab-close';
+    close.title = 'Close Settings (Esc)';
+    close.setAttribute('aria-label', 'Close Settings');
+    close.innerHTML = X;
+    el.append(close);
+    el.addEventListener('click', (e) => {
+      if (e.target.closest('.tab-close')) return tabsCloseSettings();
+      if (!active) location.hash = '#/settings';
+    });
+    el.addEventListener('auxclick', (e) => { if (e.button === 1) { e.preventDefault(); tabsCloseSettings(); } });
+    tabs.push(el);
+  }
+  bar.replaceChildren(...tabs);
   bar.querySelector('.doc-tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }

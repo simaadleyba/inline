@@ -334,7 +334,10 @@ $('new-folder').addEventListener('click', () => {
   foldersEl.prepend(tile);
   const input = tile.querySelector('input');
   input.focus();
+  let finished = false;
   const done = async (commit) => {
+    if (finished) return; // Enter, then the blur caused by removing the tile
+    finished = true;
     const name = input.value.trim();
     tile.remove();
     if (!commit || !name) return renderContent();

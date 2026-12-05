@@ -4,16 +4,27 @@ import { openReader, closeReader } from './reader.js';
 import { toast } from './util.js';
 import { checkUpdate } from './updates.js';
 import { tabsInit, tabsShow, tabsDrop } from './tabs.js';
-import { initOnboarding } from './onboarding.js';
+import { initOnboarding, showSettings, hideSettings, takePendingOpts } from './onboarding.js';
 
 const lib = document.getElementById('library');
 const reader = document.getElementById('reader');
+const settings = document.getElementById('settings-page');
 
 async function route() {
   const read = location.hash.match(/^#\/read\/([\w-]+)/);
   const node = location.hash.match(/^#\/lib\/(.+)$/);
+  const set = location.hash.match(/^#\/settings(?:\/(\w+))?/);
+  if (!set) hideSettings();
+  settings.hidden = !set;
   try {
-    if (read) {
+    if (set) {
+      closeReader();
+      lib.hidden = true;
+      reader.hidden = true;
+      tabsShow('settings');
+      document.title = 'Settings — Inline';
+      await showSettings(set[1], takePendingOpts());
+    } else if (read) {
       lib.hidden = true;
       reader.hidden = false;
       tabsShow('reader', read[1]);

@@ -4,6 +4,7 @@ import { renderMarkdown } from './markdown.js';
 import { lastNode } from './library.js';
 import { tabsOpened, tabsSetTitle, tabsSetRenameHandler } from './tabs.js';
 import { toggleTheme } from './theme.js';
+import { MODELS, EFFORTS } from './models.js';
 import { memoInit, memoLoad, memoUnload, memoShown } from './memos.js';
 import { hlInit, hlLoad, hlUnload, hlCanEdit, hlCreate, hlDrawPage, hlShown, hlFlash, hlSetCites, hlCiteAt, hlRectsFromRange } from './highlights.js';
 import { loadPaperList, trackPaperList } from './paper-list.js';
@@ -17,15 +18,6 @@ const threadsEl = $('threads');
 const pageInput = $('page-input');
 
 const LABEL = { define: 'Define', explain: 'Explain', cite: 'Reference', ask: 'Ask', paper: 'Question' };
-const MODELS = [
-  { id: 'opus', name: 'Opus 5.5', label: 'Deep', note: 'Opus 5.5 · deepest, slowest' },
-  { id: 'sonnet', name: 'Sonnet 5.5', label: 'Balanced', note: 'Sonnet 5.5' },
-  { id: 'haiku', name: 'Haiku 5.5', label: 'Fast', note: 'Haiku 5.5 · fastest' },
-];
-const EFFORTS = [
-  { id: 'low', name: 'Low' }, { id: 'medium', name: 'Medium' }, { id: 'high', name: 'High' },
-  { id: 'xhigh', name: 'Extra high' }, { id: 'max', name: 'Max' },
-];
 const modelName = (id) => MODELS.find((m) => m.id === id)?.name || id;
 const modelLabel = (id) => MODELS.find((m) => m.id === id)?.label || id;
 
@@ -144,6 +136,7 @@ export async function openReader(id) {
   pageInput.style.width = `${String(doc.numPages).length}ch`; // as wide as the longest page number
   pageInput.value = paper.page || 1;
   paintPaper(store.get('darkPages', false));
+  syncPicker(); // Settings may have changed the default model / effort
   viewer.setDocument(doc);
   linkService.setDocument(doc);
 
@@ -1061,6 +1054,11 @@ function renderPicker() {
      <div class="mfoot">Web search is used for questions (Ask, and the box above). Define, Explain and Reference stay offline.</div>`;
 }
 
+function syncPicker() {
+  picker.model = store.get('model', 'sonnet');
+  picker.effort = store.get('effort', 'medium');
+  renderPicker();
+}
 function setModel(id) { picker.model = id; store.set('model', id); renderPicker(); }
 function setEffort(id) { picker.effort = id; store.set('effort', id); renderPicker(); }
 function setWeb(on) { picker.web = on; store.set('web', on); renderPicker(); }
