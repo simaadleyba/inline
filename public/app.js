@@ -2,6 +2,7 @@ import './theme.js';
 import { showLibrary, lastNode } from './library.js';
 import { openReader, closeReader } from './reader.js';
 import { toast, esc } from './util.js';
+import { tabsInit, tabsShow, tabsDrop } from './tabs.js';
 import { initOnboarding } from './onboarding.js';
 
 const lib = document.getElementById('library');
@@ -14,9 +15,11 @@ async function route() {
     if (read) {
       lib.hidden = true;
       reader.hidden = false;
+      tabsShow('reader', read[1]);
       await openReader(read[1]);
     } else {
       closeReader();
+      tabsShow('library');
       reader.hidden = true;
       lib.hidden = false;
       document.title = 'Inline';
@@ -26,10 +29,13 @@ async function route() {
     if (!e.userMessage) console.error(e);
     if (e.userMessage) toast(e.userMessage, 4200);
     else toast(read ? "Couldn't open that paper" : "Couldn't load the library");
+    // A paper that can't be opened (moved or deleted PDF, removed from the library) loses its tab.
+    if (read && (e.missing || /^404 /.test(e.message))) tabsDrop(read[1]);
     if (read) location.hash = '#/lib/' + encodeURIComponent(lastNode());
   }
 }
 
+tabsInit();
 addEventListener('hashchange', route);
 route();
 

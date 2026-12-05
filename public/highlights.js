@@ -334,8 +334,10 @@ function showTip(z, at, pinned) {
   if (top + h > innerHeight - 8) top = at.top - h - 8;
   const left = (at.left + at.right) / 2 - w / 2;
   tip.style.left = Math.max(8, Math.min(left, innerWidth - w - 8)) + 'px';
-  tip.style.top = Math.max(54, top) + 'px';
+  tip.style.top = Math.max(topInset(), top) + 'px';
 }
+// Popups stay below the tabs bar (the top of the reading area).
+const topInset = () => (ctx?.container ? ctx.container.getBoundingClientRect().top : 40) + 6;
 function hideTip() { if (tip) { tip.hidden = true; tipPinned = false; } }
 
 function showPop(h, x, y) {
@@ -348,7 +350,7 @@ function showPop(h, x, y) {
   pop.hidden = false;
   const w = pop.offsetWidth, hh = pop.offsetHeight;
   pop.style.left = Math.max(8, Math.min(x - w / 2, innerWidth - w - 8)) + 'px';
-  pop.style.top = Math.max(54, Math.min(y + 12, innerHeight - hh - 8)) + 'px';
+  pop.style.top = Math.max(topInset(), Math.min(y + 12, innerHeight - hh - 8)) + 'px';
 }
 function hidePop() { if (pop) pop.hidden = true; }
 
