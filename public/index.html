@@ -19,6 +19,7 @@
   <link rel="stylesheet" href="/vendor/pdfjs/web/pdf_viewer.css">
   <link rel="stylesheet" href="/vendor/katex/katex.min.css">
   <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/library.css">
   <link rel="stylesheet" href="/onboarding.css">
 </head>
 <body>
@@ -37,39 +38,76 @@
 
   <!-- ============================== LIBRARY -->
   <section id="library" class="view" hidden>
-    <header class="topbar">
-      <div class="brand"><span class="mark"></span>Inline</div>
-      <nav id="crumbs" class="crumbs"></nav>
-      <div class="spacer"></div>
-      <input id="lib-search" class="field" type="search" placeholder="Search all papers" autocomplete="off">
-      <select id="sort" class="field" title="Sort">
-        <option value="recent">Recently read</option>
-        <option value="added">Date added</option>
-        <option value="title">Title</option>
-        <option value="year">Year</option>
-      </select>
-      <button id="new-folder" class="btn ghost" title="New folder in Local files">New folder</button>
-      <button id="add-pdf" class="btn">Add PDF</button>
-      <input type="file" id="file-input" accept="application/pdf,.pdf" multiple hidden>
-    </header>
     <main class="lib-main">
-      <nav id="sidebar">
+      <nav id="sidebar" aria-label="Library navigation">
         <div id="tree"></div>
-        <button id="settings" class="side-btn" title="AI, library, Notion and more">
-          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M18.84 10.11L21.06 10.42L21.06 13.58L18.84 13.89A7.1 7.1 0 0 1 18.18 15.5L19.53 17.29L17.29 19.53L15.5 18.18A7.1 7.1 0 0 1 13.89 18.84L13.58 21.06L10.42 21.06L10.11 18.84A7.1 7.1 0 0 1 8.5 18.18L6.71 19.53L4.47 17.29L5.82 15.5A7.1 7.1 0 0 1 5.16 13.89L2.94 13.58L2.94 10.42L5.16 10.11A7.1 7.1 0 0 1 5.82 8.5L4.47 6.71L6.71 4.47L8.5 5.82A7.1 7.1 0 0 1 10.11 5.16L10.42 2.94L13.58 2.94L13.89 5.16A7.1 7.1 0 0 1 15.5 5.82L17.29 4.47L19.53 6.71L18.18 8.5A7.1 7.1 0 0 1 18.84 10.11Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
-          Settings
-        </button>
-        <button id="quit" class="quit" title="Stop the Inline server. Start it again from the Dock or the bookmark.">
-          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M12 4v7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M7.5 7.2a7 7 0 1 0 9 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-          Quit Inline
-        </button>
+        <div class="side-foot">
+          <button id="settings" class="side-btn" title="AI, library, Notion and more">
+            <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M18.84 10.11L21.06 10.42L21.06 13.58L18.84 13.89A7.1 7.1 0 0 1 18.18 15.5L19.53 17.29L17.29 19.53L15.5 18.18A7.1 7.1 0 0 1 13.89 18.84L13.58 21.06L10.42 21.06L10.11 18.84A7.1 7.1 0 0 1 8.5 18.18L6.71 19.53L4.47 17.29L5.82 15.5A7.1 7.1 0 0 1 5.16 13.89L2.94 13.58L2.94 10.42L5.16 10.11A7.1 7.1 0 0 1 5.82 8.5L4.47 6.71L6.71 4.47L8.5 5.82A7.1 7.1 0 0 1 10.11 5.16L10.42 2.94L13.58 2.94L13.89 5.16A7.1 7.1 0 0 1 15.5 5.82L17.29 4.47L19.53 6.71L18.18 8.5A7.1 7.1 0 0 1 18.84 10.11Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+            Settings
+          </button>
+          <button id="quit" class="side-btn quit" title="Stop the Inline server. Start it again from the Dock or the bookmark.">
+            <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M12 4v7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M7.5 7.2a7 7 0 1 0 9 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            Quit Inline
+          </button>
+        </div>
       </nav>
-      <div id="lib-content">
-        <div id="folders" class="folders"></div>
-        <div id="grid" class="grid"></div>
+      <div class="lib-stage">
+        <header class="lib-header">
+          <button id="lib-toggle" class="lib-icon-btn" type="button" aria-expanded="true" title="Collapse sidebar" aria-label="Collapse sidebar">
+            <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 3.5v13" stroke="currentColor" stroke-width="1.4"/><path class="pt-fill" d="M8 4.2H5.5a1.3 1.3 0 0 0-1.3 1.3v9a1.3 1.3 0 0 0 1.3 1.3H8z" fill="currentColor" opacity="0.35"/></svg>
+          </button>
+          <nav id="crumbs" class="crumbs" aria-label="Breadcrumb"></nav>
+          <div class="spacer"></div>
+          <div class="search-box">
+            <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M10.4 10.4L14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+            <input id="lib-search" type="search" placeholder="Search all papers" autocomplete="off" aria-label="Search all papers">
+          </div>
+          <div id="sort" class="sort-dd">
+            <button id="sort-btn" class="lib-chip" type="button" aria-haspopup="listbox" aria-expanded="false" title="Sort">
+              <span id="sort-label">Recently read</span>
+              <svg viewBox="0 0 16 16" width="10" height="10" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <div id="sort-menu" class="menu sort-menu" role="listbox" aria-label="Sort papers" hidden>
+              <button type="button" class="mi" role="option" data-sort="recent">Recently read</button>
+              <button type="button" class="mi" role="option" data-sort="added">Date added</button>
+              <button type="button" class="mi" role="option" data-sort="title">Title</button>
+              <button type="button" class="mi" role="option" data-sort="year">Year</button>
+            </div>
+          </div>
+          <div class="view-toggle" role="group" aria-label="Library view">
+            <button type="button" id="view-cards" data-view="cards" aria-pressed="true" title="Cards">
+              <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><rect x="2" y="2" width="5" height="5" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="9" y="2" width="5" height="5" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="2" y="9" width="5" height="5" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="9" y="9" width="5" height="5" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>Cards
+            </button>
+            <button type="button" id="view-list" data-view="list" aria-pressed="false" title="List">
+              <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M5.5 4h8M5.5 8h8M5.5 12h8M2.5 4h.01M2.5 8h.01M2.5 12h.01" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>List
+            </button>
+          </div>
+          <button id="new-folder" class="lib-chip" type="button" title="New folder in Local files">
+            <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4.2l2 2h8.8A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>New folder
+          </button>
+          <button id="add-pdf" class="lib-primary" type="button">
+            <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>Add PDF
+          </button>
+          <input type="file" id="file-input" accept="application/pdf,.pdf" multiple hidden>
+          <button id="lib-theme" class="lib-icon-btn" type="button" title="Switch light / dark theme" aria-label="Switch theme">
+            <svg class="ti-moon" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M13.2 9.6A5.6 5.6 0 0 1 6.4 2.8a5.6 5.6 0 1 0 6.8 6.8z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg class="ti-sun" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="8" cy="8" r="2.8" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 1.6v1.5M8 12.9v1.5M1.6 8h1.5M12.9 8h1.5M3.5 3.5l1.05 1.05M11.45 11.45l1.05 1.05M3.5 12.5l1.05-1.05M11.45 4.55l1.05-1.05" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+          </button>
+        </header>
+        <div id="lib-content">
+          <div id="folders" class="folders"></div>
+          <div id="grid" class="grid"></div>
+        </div>
       </div>
     </main>
-    <div id="drop-overlay" hidden><div>Drop PDFs to add them here</div></div>
+    <div id="drop-overlay" hidden>
+      <div class="drop-box">
+        <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M12 18v-6 M9 15l3-3 3 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <div class="drop-title">Drop PDFs to add them here</div>
+        <div class="drop-sub">Files will be added to the current folder</div>
+      </div>
+    </div>
   </section>
 
   <!-- ============================== READER -->
