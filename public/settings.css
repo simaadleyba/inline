@@ -23,8 +23,7 @@
 .set-content .ob-sh { font-size: 16px; margin: 0 0 14px; }
 
 /* Notion "Connected to ..." card: room between the title and the sentence, and a larger sentence */
-.ob-sync { margin-top: 10px; font-size: 14px; line-height: 1.5; color: var(--text-2); }
-.ob-status .ob-st + .ob-sync { margin-top: 10px; }
+.ob-status .ob-ss.ob-sync { margin-top: 12px; font-size: 14px; line-height: 1.5; color: var(--text-2); }
 
 /* cards */
 .set-card { margin-top: 16px; padding: 18px 20px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--bg-2); }
