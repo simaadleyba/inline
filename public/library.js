@@ -1,5 +1,6 @@
 import { openPdf, renderThumb, guessMeta } from './pdf.js';
 import { api, toast, esc, copyBibtex, prefetchBibtex } from './util.js';
+import { toggleTheme } from './theme.js';
 
 const $ = (id) => document.getElementById(id);
 const treeEl = $('tree');
@@ -7,7 +8,6 @@ const crumbsEl = $('crumbs');
 const foldersEl = $('folders');
 const grid = $('grid');
 const search = $('lib-search');
-const sortSel = $('sort');
 const fileInput = $('file-input');
 const overlay = $('drop-overlay');
 
@@ -82,7 +82,7 @@ function renderTree() {
   const zot = roots.filter((n) => n.kind === 'zotero-root');
   treeEl.innerHTML =
     special.map((n) => row(n, 0)).join('') +
-    `<div class="tree-h label">Local</div>` + local.map((n) => row(n, 0)).join('') +
+    `<div class="tree-h label">Local files</div>` + local.map((n) => row(n, 0)).join('') +
     (zot.length ? `<div class="tree-h label">Zotero</div>` + zot.map((n) => row(n, 0)).join('') : '');
 }
 
@@ -111,7 +111,7 @@ function renderCrumbs() {
 }
 
 function sortPapers(list) {
-  const by = sortSel.value;
+  const by = sortBy;
   const t = (p) => (p.title || '').toLowerCase();
   const cmp = {
     recent: (a, b) => (b.lastOpened || 0) - (a.lastOpened || 0) || (b.addedAt || 0) - (a.addedAt || 0),
@@ -148,15 +148,18 @@ function renderContent() {
   }
   grid.innerHTML = papers.map((p) => {
     const pct = p.numPages && p.lastOpened ? Math.min(100, (p.page / p.numPages) * 100) : 0;
-    const where = mixed ? `<span class="src">${p.source === 'zotero' ? 'Zotero' : 'Local'}</span> · ` : '';
-    return `<div class="card${p.missing ? ' missing' : ''}" data-id="${p.id}"${p.source === 'local' && !p.missing ? ' draggable="true"' : ''}>
+    const where = mixed ? `<span class="src">${p.source === 'zotero' ? 'Zotero' : 'Local'}</span>` : '';
+    return `<div class="card${p.missing ? ' missing' : ''}${pct ? '' : ' nopct'}" data-id="${p.id}"${p.source === 'local' && !p.missing ? ' draggable="true"' : ''}>
       <div class="cover">
         ${p.hasThumb ? `<img src="/api/papers/${p.id}/thumb" alt="" loading="lazy" draggable="false">` : `<div class="ph">${esc(p.title)}</div>`}
-        ${pct ? `<div class="bar" style="width:${pct}%"></div>` : ''}
+        ${pct ? `<div class="bar-track"></div><div class="bar" style="width:${pct}%"></div>` : ''}
       </div>
-      <div class="t" title="${esc(p.title)}">${esc(p.title)}</div>
-      ${p.authors ? `<div class="a">${esc(p.authors)}</div>` : ''}
-      <div class="s">${where}${status(p)}${p.noteCount ? ` · ${p.noteCount} note${p.noteCount > 1 ? 's' : ''}` : ''}</div>
+      <div class="card-info">
+        <div class="t" title="${esc(p.title)}">${esc(p.title)}</div>
+        ${p.authors ? `<div class="a">${esc(p.authors)}</div>` : '<div class="a"></div>'}
+        <div class="s">${where}${status(p)}${p.noteCount ? ` · ${p.noteCount} note${p.noteCount > 1 ? 's' : ''}` : ''}</div>
+        <div class="pct" aria-hidden="true"><i style="width:${pct}%"></i></div>
+      </div>
     </div>`;
   }).join('');
 }
@@ -252,8 +255,74 @@ foldersEl.addEventListener('click', (e) => {
 let searchTimer;
 search.addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(loadItems, 180); });
 search.addEventListener('keydown', (e) => { if (e.key === 'Escape') { search.value = ''; loadItems(); } });
-sortSel.value = store.get('sort', 'recent');
-sortSel.addEventListener('change', () => { store.set('sort', sortSel.value); renderContent(); });
+// ---- sort menu (custom, keyboard accessible; same `sort` key as before)
+const SORTS = { recent: 'Recently read', added: 'Date added', title: 'Title', year: 'Year' };
+let sortBy = store.get('sort', 'recent');
+if (!SORTS[sortBy]) sortBy = 'recent';
+const sortBtn = $('sort-btn');
+const sortMenu = $('sort-menu');
+function paintSort() {
+  $('sort-label').textContent = SORTS[sortBy];
+  sortMenu.querySelectorAll('[data-sort]').forEach((o) => o.setAttribute('aria-selected', o.dataset.sort === sortBy));
+}
+function toggleSortMenu(show = sortMenu.hidden) {
+  sortMenu.hidden = !show;
+  sortBtn.setAttribute('aria-expanded', show);
+  if (show) (sortMenu.querySelector('[aria-selected="true"]') || sortMenu.firstElementChild).focus();
+}
+sortBtn.addEventListener('click', () => toggleSortMenu());
+sortMenu.addEventListener('click', (e) => {
+  const o = e.target.closest('[data-sort]');
+  if (!o) return;
+  sortBy = o.dataset.sort;
+  store.set('sort', sortBy);
+  paintSort();
+  toggleSortMenu(false);
+  sortBtn.focus();
+  if (view) renderContent();
+});
+sortMenu.addEventListener('keydown', (e) => {
+  const items = [...sortMenu.querySelectorAll('[data-sort]')];
+  const i = items.indexOf(document.activeElement);
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus();
+  } else if (e.key === 'Escape') {
+    e.preventDefault(); e.stopPropagation(); toggleSortMenu(false); sortBtn.focus();
+  } else if (e.key === 'Tab') toggleSortMenu(false);
+});
+sortBtn.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowDown' && sortMenu.hidden) { e.preventDefault(); toggleSortMenu(true); }
+});
+addEventListener('mousedown', (e) => { if (!sortMenu.hidden && !$('sort').contains(e.target)) toggleSortMenu(false); }, true);
+paintSort();
+
+// ---- Cards / List and the sidebar toggle (inline:libView, inline:libSidebarCollapsed)
+let libView = store.get('libView', 'cards') === 'list' ? 'list' : 'cards';
+function paintView() {
+  grid.classList.toggle('list', libView === 'list');
+  document.querySelectorAll('.view-toggle [data-view]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.view === libView));
+}
+document.querySelector('.view-toggle').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-view]');
+  if (!b) return;
+  libView = b.dataset.view;
+  store.set('libView', libView);
+  paintView();
+});
+paintView();
+const libMain = document.querySelector('.lib-main');
+function paintSide() {
+  const c = !!store.get('libSidebarCollapsed', false);
+  libMain.classList.toggle('side-collapsed', c);
+  const t = $('lib-toggle');
+  t.setAttribute('aria-expanded', !c);
+  t.title = c ? 'Show sidebar' : 'Collapse sidebar';
+  t.setAttribute('aria-label', t.title);
+}
+$('lib-toggle').addEventListener('click', () => { store.set('libSidebarCollapsed', !store.get('libSidebarCollapsed', false)); paintSide(); });
+paintSide();
+$('lib-theme').addEventListener('click', toggleTheme);
 
 // ------------------------------------------------------------ new folder
 
@@ -265,7 +334,10 @@ $('new-folder').addEventListener('click', () => {
   foldersEl.prepend(tile);
   const input = tile.querySelector('input');
   input.focus();
+  let finished = false;
   const done = async (commit) => {
+    if (finished) return; // Enter, then the blur caused by removing the tile
+    finished = true;
     const name = input.value.trim();
     tile.remove();
     if (!commit || !name) return renderContent();
@@ -368,7 +440,7 @@ window.addEventListener('drop', (e) => {
 
 // ------------------------------------------------------------ quit
 
-$('quit').addEventListener('click', async () => {
+export async function quitInline() {
   window.inlineStopped = true;
   try { await fetch('/api/quit', { method: 'POST' }); } catch {}
   document.getElementById('stopped').hidden = false;
@@ -378,4 +450,5 @@ $('quit').addEventListener('click', async () => {
     setTimeout(check, 1000);
   };
   setTimeout(check, 1500);
-});
+}
+$('quit').addEventListener('click', quitInline);

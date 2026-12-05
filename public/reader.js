@@ -2,6 +2,9 @@ import { openPdf, viewerLib, guessMeta } from './pdf.js';
 import { api, toast, esc, autosize, streamAsk, copyBibtex, prefetchBibtex, setSourceLink } from './util.js';
 import { renderMarkdown } from './markdown.js';
 import { lastNode } from './library.js';
+import { tabsOpened, tabsSetTitle, tabsSetRenameHandler } from './tabs.js';
+import { toggleTheme } from './theme.js';
+import { MODELS, EFFORTS } from './models.js';
 import { memoInit, memoLoad, memoUnload, memoShown } from './memos.js';
 import { hlInit, hlLoad, hlUnload, hlCanEdit, hlCreate, hlDrawPage, hlShown, hlFlash, hlSetCites, hlCiteAt, hlRectsFromRange } from './highlights.js';
 import { loadPaperList, trackPaperList } from './paper-list.js';
@@ -13,19 +16,10 @@ const viewerEl = $('viewer');
 const toolbar = $('sel-toolbar');
 const threadsEl = $('threads');
 const pageInput = $('page-input');
-const titleEl = $('doc-title');
 
 const LABEL = { define: 'Define', explain: 'Explain', cite: 'Reference', ask: 'Ask', paper: 'Question' };
-const MODELS = [
-  { id: 'opus', name: 'Opus 5.5', note: 'Deepest, slowest' },
-  { id: 'sonnet', name: 'Sonnet 5.5', note: 'Balanced' },
-  { id: 'haiku', name: 'Haiku 5.5', note: 'Fastest' },
-];
-const EFFORTS = [
-  { id: 'low', name: 'Low' }, { id: 'medium', name: 'Medium' }, { id: 'high', name: 'High' },
-  { id: 'xhigh', name: 'Extra high' }, { id: 'max', name: 'Max' },
-];
 const modelName = (id) => MODELS.find((m) => m.id === id)?.name || id;
+const modelLabel = (id) => MODELS.find((m) => m.id === id)?.label || id;
 
 const store = {
   get(k, d) { try { const v = localStorage.getItem('inline:' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
@@ -114,7 +108,7 @@ export async function openReader(id) {
   paperAsk.disabled = true;
   renderThreadsBar();
   let viewer, linkService, paper, doc;
-  const gone = () => Object.assign(new Error('missing'), { userMessage: 'This PDF was moved or deleted. Put it back in your papers folder.' });
+  const gone = () => Object.assign(new Error('missing'), { missing: true, userMessage: 'This PDF was moved or deleted. Put it back in your papers folder.' });
   try {
     ({ viewer, linkService } = await ensureViewer());
     if (generation !== readerGeneration) return;
@@ -131,8 +125,7 @@ export async function openReader(id) {
     return;
   }
   const state = S = { paper, doc, text: new Map(), refs: null, threads: [], threadWriter: null, saveTimer: null };
-  titleEl.textContent = paper.title;
-  titleEl.title = [paper.authors, paper.venue].filter(Boolean).join(' · ') || 'Click to rename';
+  tabsOpened(paper);
   document.title = paper.title + ' — Inline';
   const zl = $('open-zotero');
   zl.hidden = !paper.zoteroLink;
@@ -142,8 +135,8 @@ export async function openReader(id) {
   $('page-count').textContent = doc.numPages;
   pageInput.style.width = `${String(doc.numPages).length}ch`; // as wide as the longest page number
   pageInput.value = paper.page || 1;
-  viewerEl.classList.toggle('dark-pages', store.get('darkPages', false));
-  $('invert').classList.toggle('on', store.get('darkPages', false));
+  paintPaper(store.get('darkPages', false));
+  syncPicker(); // Settings may have changed the default model / effort
   viewer.setDocument(doc);
   linkService.setDocument(doc);
 
@@ -152,7 +145,7 @@ export async function openReader(id) {
     guessMeta(doc).then((m) => {
       if (!m.title || S !== state) return;
       S.paper.title = m.title;
-      titleEl.textContent = m.title;
+      tabsSetTitle(id, m.title);
       api(`/api/papers/${id}`, { method: 'PATCH', body: { title: m.title, titleSource: 'pdf', ...(m.authors ? { authors: m.authors } : {}) } });
     });
   }
@@ -257,17 +250,20 @@ function readSelection() {
   return { text, page: pageEl ? Number(pageEl.dataset.pageNumber) : pdf.viewer.currentPageNumber, rect: range.getBoundingClientRect(), range: range.cloneRange() };
 }
 
+// Popups stay below the tabs bar (and the top of the reading area).
+const topInset = () => container.getBoundingClientRect().top + 6;
+
 function showToolbar(at) {
   toolbar.hidden = false;
   const w = toolbar.offsetWidth, h = toolbar.offsetHeight;
   let top, left;
-  if (at.x != null) { top = at.y + 10; left = at.x - w / 2; }
+  if (at.top == null) { top = at.y + 10; left = at.x - w / 2; } // a point (right-click); a selection rect has .top
   else {
     top = at.top - h - 8;
-    if (top < 56) top = at.bottom + 8;
+    if (top < topInset() + 4) top = at.bottom + 8;
     left = at.left + at.width / 2 - w / 2;
   }
-  toolbar.style.top = Math.max(54, Math.min(top, innerHeight - h - 8)) + 'px';
+  toolbar.style.top = Math.max(topInset(), Math.min(top, innerHeight - h - 8)) + 'px';
   toolbar.style.left = Math.max(8, Math.min(left, innerWidth - w - 8)) + 'px';
 }
 function hideToolbar() { toolbar.hidden = true; pending = null; }
@@ -292,7 +288,7 @@ container.addEventListener('contextmenu', (e) => {
 container.addEventListener('scroll', () => {
   if (toolbar.hidden) return;
   const s = readSelection();
-  if (!s || s.rect.bottom < 48 || s.rect.top > innerHeight) return hideToolbar();
+  if (!s || s.rect.bottom < topInset() || s.rect.top > innerHeight) return hideToolbar();
   showToolbar(s.rect);
 }, { passive: true });
 toolbar.addEventListener('mousedown', (e) => e.preventDefault()); // keep the selection
@@ -636,8 +632,8 @@ function threadMarkdown(t, from) {
 
 
 
-// The sidebar: one tab at a time, picked from the icon rail. It can collapse
-// down to the rail; picking a tab (or anything that shows an answer there)
+// The sidebar: one tab at a time, picked from the tabs along its top. It can
+// collapse away (the toggle in the document header stays); picking a tab (or anything that shows an answer there)
 // opens it again on that tab.
 const panel = $('panel');
 const TAB_NAME = { companion: 'Companion', highlights: 'Highlights', notes: 'Notes' };
@@ -647,7 +643,7 @@ const FIT_MODES = ['page-width', 'page-fit', 'auto'];
 
 function switchTab(name, reveal = true) {
   activeTab = name;
-  for (const b of panel.querySelectorAll('.rail-btn[data-tab]')) {
+  for (const b of panel.querySelectorAll('.stab[data-tab]')) {
     const on = b.dataset.tab === name;
     b.classList.toggle('active', on);
     b.setAttribute('aria-pressed', on);
@@ -684,7 +680,7 @@ function setCollapsed(on, animate = true) {
   $('reader').classList.toggle('collapsed-panel', on);
   const t = $('panel-toggle');
   const label = on ? 'Expand sidebar' : 'Collapse sidebar';
-  t.dataset.tip = label;
+  t.title = label;
   t.setAttribute('aria-label', label);
   t.setAttribute('aria-expanded', !on);
   store.set('panelCollapsed', on);
@@ -705,7 +701,7 @@ function refit() {
   if (S && v && FIT_MODES.includes(v.currentScaleValue)) v.currentScaleValue = v.currentScaleValue;
 }
 
-panel.querySelectorAll('.rail-btn[data-tab]').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+panel.querySelectorAll('.stab[data-tab]').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.tab)));
 $('panel-toggle').addEventListener('click', () => setCollapsed(!panelCollapsed()));
 panel.classList.add('no-anim');
 setCollapsed(store.get('panelCollapsed', false), false);
@@ -713,9 +709,26 @@ requestAnimationFrame(() => requestAnimationFrame(() => panel.classList.remove('
 
 // ------------------------------------------------------------ controls
 
+// The left toolbar's Notion icon mirrors the status row in the Notes tab (memos.js owns that row).
+{
+  const row = $('notion-row'), btn = $('open-notion'), dot = btn.querySelector('.lt-dot');
+  const sync = () => {
+    btn.hidden = row.hidden;
+    const text = row.querySelector('.ns-text')?.textContent.trim();
+    btn.title = text ? text : 'Notion';
+    dot.hidden = !text;
+    dot.classList.toggle('err', !!row.querySelector('.ns-err'));
+    dot.classList.toggle('busy', !!row.querySelector('.ns-dot'));
+  };
+  new MutationObserver(sync).observe(row, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
+  btn.addEventListener('click', () => switchTab('notes'));
+}
+
 $('copy-bibtex').addEventListener('click', () => S && copyBibtex(S.paper.id));
-const toLibrary = () => (location.hash = '#/lib/' + encodeURIComponent(lastNode()));
-$('back').addEventListener('click', toLibrary);
+export const toLibrary = () => (location.hash = '#/lib/' + encodeURIComponent(lastNode()));
+$('page-prev').addEventListener('click', () => { if (S && pdf.viewer.currentPageNumber > 1) pdf.viewer.currentPageNumber -= 1; });
+$('page-next').addEventListener('click', () => { if (S && pdf.viewer.currentPageNumber < S.doc.numPages) pdf.viewer.currentPageNumber += 1; });
+$('theme-toggle').addEventListener('click', toggleTheme);
 $('zoom-in').addEventListener('click', () => zoom(1.15));
 $('zoom-out').addEventListener('click', () => zoom(1 / 1.15));
 $('zoom-fit').addEventListener('click', () => { pdf.viewer.currentScaleValue = 'page-width'; });
@@ -746,25 +759,34 @@ container.addEventListener('gesturechange', (e) => {
   gestureLast = e.scale;
 });
 container.addEventListener('gestureend', (e) => e.preventDefault());
-$('invert').addEventListener('click', toggleDark);
-function toggleDark() {
-  const on = !store.get('darkPages', false);
-  store.set('darkPages', on);
+$('invert').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-paper]');
+  if (b) setDarkPages(b.dataset.paper === 'dark');
+});
+function toggleDark() { setDarkPages(!store.get('darkPages', false)); }
+function setDarkPages(on) { store.set('darkPages', on); paintPaper(on); }
+// Paper colour: the pages themselves, the segmented control, and the glass tint (body.page-dark).
+function paintPaper(on) {
   viewerEl.classList.toggle('dark-pages', on);
-  $('invert').classList.toggle('on', on);
+  document.body.classList.toggle('page-dark', on);
+  $('invert').querySelectorAll('button').forEach((b) => {
+    const active = (b.dataset.paper === 'dark') === on;
+    b.classList.toggle('active', active);
+    b.setAttribute('aria-pressed', active);
+  });
 }
+paintPaper(store.get('darkPages', false));
 pageInput.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
   const n = parseInt(pageInput.value, 10);
   if (n >= 1 && n <= S.doc.numPages) pdf.viewer.currentPageNumber = n;
+  pageInput.value = pdf.viewer.currentPageNumber;
   pageInput.blur();
 });
-titleEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); titleEl.blur(); } });
-titleEl.addEventListener('blur', () => {
-  const t = titleEl.textContent.trim();
-  if (!S || !t || t === S.paper.title) return (titleEl.textContent = S?.paper.title || '');
-  S.paper.title = t;
-  const id = S.paper.id;
+pageInput.addEventListener('blur', () => { if (pdf.viewer) pageInput.value = pdf.viewer.currentPageNumber; });
+// Renaming happens in the active tab (double-click its title); tabs.js hands the new name here.
+tabsSetRenameHandler((id, t) => {
+  if (S?.paper.id === id) S.paper.title = t;
   api(`/api/papers/${id}`, { method: 'PATCH', body: { title: t, titleSource: 'user' } }).then(() => prefetchBibtex(id, true)).catch(() => {});
   toast('Renamed');
 });
@@ -800,8 +822,6 @@ function showCmdMenu(filter) {
     <button type="button" class="mi${i === cmdActive ? ' active' : ''}" data-i="${i}">
       <span class="cmd-key">/${c.key}</span><span class="mi-name">${c.name}</span><span class="mi-note">${c.hint}</span>
     </button>`).join('');
-  const field = paperAsk.closest('.ask-field');
-  cmdMenu.style.top = field.offsetTop + field.offsetHeight + 4 + 'px';
   cmdMenu.hidden = false;
 }
 cmdMenu.addEventListener('mousedown', (e) => e.preventDefault());
@@ -908,7 +928,11 @@ document.addEventListener('keydown', (e) => {
     if (mode) { e.preventDefault(); return act(mode); }
     if (k === 'escape') { hideToolbar(); window.getSelection()?.removeAllRanges(); return; }
   }
-  if (k === 'escape') toLibrary();
+  if (k === 'escape') {
+    const hp = document.getElementById('hl-pop');
+    if (hp && !hp.hidden) { hp.hidden = true; return; }
+    toLibrary();
+  }
   else if (k === 'i') toggleDark();
   else if (k === '+' || k === '=') zoom(1.15);
   else if (k === '-') zoom(1 / 1.15);
@@ -967,8 +991,10 @@ function keepMatchVisible() {
   setTimeout(() => {
     const m = !findBar.hidden && viewerEl.querySelector('.textLayer .highlight.selected');
     if (!m) return;
-    const r = m.getBoundingClientRect(), b = findBar.getBoundingClientRect();
-    if (r.bottom > b.top - 4 && r.top < b.bottom + 4 && r.right > b.left - 4 && r.left < b.right + 4) container.scrollTop -= b.bottom - r.top + 24;
+    const r = m.getBoundingClientRect();
+    for (const b of [findBar.getBoundingClientRect(), $('pill').getBoundingClientRect()]) {
+      if (r.bottom > b.top - 4 && r.top < b.bottom + 4 && r.right > b.left - 4 && r.left < b.right + 4) { container.scrollTop -= b.bottom - r.top + 24; return; }
+    }
   }, 60);
 }
 
@@ -1000,18 +1026,20 @@ const menu = $('model-menu');
 let effortOpen = false;
 
 function renderPicker() {
-  $('model-name').textContent = modelName(picker.model);
+  $('model-name').textContent = modelLabel(picker.model);
   $('model-effort').textContent = EFFORTS.find((e) => e.id === picker.effort)?.name || '';
-  const web = $('model-web');
-  web.innerHTML = GLOBE;
-  web.classList.toggle('on', picker.web);
-  $('model-btn').title = `Model for new answers · web search ${picker.web ? 'on' : 'off'}`;
+  $('model-web').innerHTML = GLOBE.replace(/width="14" height="14"/, 'width="16" height="16"');
+  const wt = $('web-toggle');
+  wt.classList.toggle('active', picker.web);
+  wt.setAttribute('aria-pressed', picker.web);
+  wt.title = `Web search ${picker.web ? 'on' : 'off'}: used for questions (Ask, and this box). Define, Explain and Reference stay offline.`;
+  $('model-btn').title = `${modelName(picker.model)} · ${EFFORTS.find((e) => e.id === picker.effort)?.name || ''} effort · web search ${picker.web ? 'on' : 'off'}`;
   const check = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const chev = `<svg class="chev${effortOpen ? ' open' : ''}" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M6 3.5l4.5 4.5L6 12.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   menu.innerHTML =
     MODELS.map((m, i) => `
       <button type="button" class="mi" data-model="${m.id}">
-        <span class="mi-name">${m.name}</span><span class="mi-note">${m.note}</span>
+        <span class="mi-name">${m.label}</span><span class="mi-note">${m.note}</span>
         <span class="mi-end">${m.id === picker.model ? `<span class="ok">${check}</span>` : `<span class="key">${i + 1}</span>`}</span>
       </button>`).join('') +
     `<div class="msep"></div>
@@ -1032,12 +1060,18 @@ function renderPicker() {
      <div class="mfoot">Web search is used for questions (Ask, and the box above). Define, Explain and Reference stay offline.</div>`;
 }
 
+function syncPicker() {
+  picker.model = store.get('model', 'sonnet');
+  picker.effort = store.get('effort', 'medium');
+  renderPicker();
+}
 function setModel(id) { picker.model = id; store.set('model', id); renderPicker(); }
 function setEffort(id) { picker.effort = id; store.set('effort', id); renderPicker(); }
 function setWeb(on) { picker.web = on; store.set('web', on); renderPicker(); }
 function openMenu() { effortOpen = false; renderPicker(); menu.hidden = false; }
 function closeMenu() { menu.hidden = true; }
 
+$('web-toggle').addEventListener('click', (e) => { e.stopPropagation(); setWeb(!picker.web); });
 $('model-btn').addEventListener('click', (e) => { e.stopPropagation(); menu.hidden ? openMenu() : closeMenu(); });
 menu.addEventListener('click', (e) => {
   e.stopPropagation();

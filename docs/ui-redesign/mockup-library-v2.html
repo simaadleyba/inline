@@ -1,0 +1,2598 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Inline — Library</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ground-shell: #f5f5f6;
+    --ground-window: #ffffff;
+    --ground-rail: #f1f1f2;
+    --ground-canvas: #f5f5f6;
+    --surface-card: #ffffff;
+    --surface-card-border: #e3e3e6;
+    --surface-chip: rgba(0, 0, 0, 0.045);
+    --surface-selected: rgba(0, 0, 0, 0.07);
+    --ink-primary: #171717;
+    --ink-mark: #111111;
+    --ink-strong: #222222;
+    --ink-control: #333333;
+    --ink-secondary: #666666;
+    --ink-muted: #888888;
+    --ink-count: #999999;
+    --ink-placeholder: #8e8e93;
+    --line-border: #dcdce0;
+    --line-rail: #e2e2e5;
+    --line-list: #e6e6e9;
+    --line-subtle: #e9e9ec;
+    --highlight-bg: #fff17a;
+    --highlight-label: #c9b45c;
+    --status-online: #65a566;
+    --accent-web-bg: rgba(37, 99, 235, 0.12);
+    --accent-web-bg-hover: rgba(37, 99, 235, 0.18);
+    --accent-web-ink: #2563eb;
+    --accent-web-border: rgba(37, 99, 235, 0.26);
+    --danger-ink: #dc2626;
+    --shadow-sheet: 0 4px 16px rgba(0, 0, 0, 0.07);
+    --shadow-popover: 0 10px 30px rgba(0, 0, 0, 0.12);
+    --shadow-menu: 0 6px 20px rgba(0, 0, 0, 0.12);
+    --font-ui: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-paper: 'Libre Baskerville', Georgia, serif;
+
+    /* Flat Neutral Liquid Glass — Light */
+    --glass-bg: rgba(255, 255, 255, 0.62);
+    --glass-bg-menu: rgba(252, 252, 253, 0.90);
+    --glass-bg-sidebar: rgba(244, 244, 246, 0.72);
+    --glass-bg-tabs: rgba(238, 238, 241, 0.68);
+    --glass-border: rgba(0, 0, 0, 0.08);
+    --glass-shadow: 0 8px 28px rgba(0, 0, 0, 0.09), 0 1px 4px rgba(0, 0, 0, 0.04);
+    --glass-blur: blur(28px) saturate(180%);
+    --glass-blur-menu: blur(40px) saturate(180%);
+    --rail-active-bg: rgba(0, 0, 0, 0.09);
+    --rail-active-ink: #171717;
+  }
+
+  [data-theme="dark"] {
+    --ground-shell: #141415;
+    --ground-window: #1d1d1f;
+    --ground-rail: #161618;
+    --ground-canvas: #121213;
+    --surface-card: #242426;
+    --surface-card-border: #333337;
+    --surface-chip: rgba(255, 255, 255, 0.06);
+    --surface-selected: rgba(255, 255, 255, 0.11);
+    --ink-primary: #ededef;
+    --ink-mark: #ffffff;
+    --ink-strong: #e2e2e5;
+    --ink-control: #d0d0d4;
+    --ink-secondary: #9c9ca2;
+    --ink-muted: #7e7e85;
+    --ink-count: #66666d;
+    --ink-placeholder: #7a7a82;
+    --line-border: #2e2e32;
+    --line-rail: #26262a;
+    --line-list: #2e2e32;
+    --line-subtle: #242428;
+    --highlight-bg: rgba(255, 241, 122, 0.28);
+    --highlight-label: #e6d55c;
+    --accent-web-bg: rgba(96, 165, 250, 0.15);
+    --accent-web-bg-hover: rgba(96, 165, 250, 0.22);
+    --accent-web-ink: #60a5fa;
+    --accent-web-border: rgba(96, 165, 250, 0.28);
+    --danger-ink: #f87171;
+    --shadow-sheet: 0 6px 24px rgba(0, 0, 0, 0.45);
+    --shadow-popover: 0 12px 34px rgba(0, 0, 0, 0.55);
+    --shadow-menu: 0 8px 24px rgba(0, 0, 0, 0.55);
+
+    /* Flat Neutral Liquid Glass — Dark */
+    --glass-bg: rgba(28, 28, 30, 0.64);
+    --glass-bg-menu: rgba(28, 28, 31, 0.92);
+    --glass-bg-sidebar: rgba(22, 22, 24, 0.74);
+    --glass-bg-tabs: rgba(26, 26, 29, 0.70);
+    --glass-border: rgba(255, 255, 255, 0.10);
+    --glass-shadow: 0 10px 32px rgba(0, 0, 0, 0.42), 0 2px 6px rgba(0, 0, 0, 0.26);
+    --glass-blur: blur(28px) saturate(180%);
+    --glass-blur-menu: blur(40px) saturate(180%);
+    --rail-active-bg: rgba(255, 255, 255, 0.14);
+    --rail-active-ink: #ffffff;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  html, body {
+    height: 100%;
+    width: 100%;
+    background: var(--ground-canvas);
+    color: var(--ink-primary);
+    font-family: var(--font-ui);
+    font-size: 12px;
+    line-height: 1.4;
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+
+  .app-shell {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    width: 100vw;
+    background: var(--ground-canvas);
+    overflow: hidden;
+  }
+
+  /* Top Document Tabs Bar — Identical to V2.3 reading screen */
+  .tabs-bar {
+    height: 36px;
+    background: var(--ground-rail);
+    border-bottom: 1px solid var(--line-rail);
+    display: flex;
+    align-items: stretch;
+    padding: 0;
+    gap: 0;
+    flex-shrink: 0;
+    user-select: none;
+    overflow-x: auto;
+  }
+
+  .tabs-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .doc-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 100%;
+    max-width: 220px;
+    padding: 0 12px 0 14px;
+    border-radius: 0;
+    border: none;
+    border-right: 1px solid var(--line-rail);
+    background: transparent;
+    color: var(--ink-secondary);
+    font-family: var(--font-ui);
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 140ms ease, color 140ms ease;
+    flex-shrink: 0;
+    position: relative;
+  }
+
+  .doc-tab:hover {
+    background: var(--surface-chip);
+    color: var(--ink-primary);
+  }
+
+  .doc-tab.active {
+    background: var(--ground-window);
+    color: var(--ink-primary);
+    font-weight: 600;
+    z-index: 2;
+  }
+
+  [data-theme="dark"] .doc-tab.active {
+    background: #27272a;
+    color: #ffffff;
+  }
+
+  .doc-tab.active::after {
+    content: "";
+    position: absolute;
+    bottom: -1px;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: var(--ground-window);
+  }
+
+  [data-theme="dark"] .doc-tab.active::after {
+    background: #27272a;
+  }
+
+  .tab-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .tab-close {
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+    border: none;
+    background: transparent;
+    color: var(--ink-muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    font-size: 13px;
+    line-height: 1;
+    opacity: 0.7;
+  }
+
+  .doc-tab.active .tab-close {
+    opacity: 1;
+    color: var(--ink-secondary);
+  }
+
+  .tab-close:hover {
+    background: var(--surface-selected);
+    color: var(--ink-primary);
+  }
+
+  .tab-add {
+    width: 34px;
+    height: 100%;
+    border-radius: 0;
+    border: none;
+    background: transparent;
+    color: var(--ink-muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background 140ms ease, color 140ms ease;
+  }
+
+  .tab-add:hover {
+    background: var(--surface-selected);
+    color: var(--ink-primary);
+  }
+
+  /* Library Workspace */
+  .library-workspace {
+    flex: 1;
+    display: flex;
+    overflow: hidden;
+    min-height: 0;
+    position: relative;
+  }
+
+  /* Left Sidebar — Neutral Flat Liquid Glass */
+  .left-sidebar {
+    width: 248px;
+    background: var(--glass-bg-sidebar);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+    border-right: 1px solid var(--line-rail);
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    flex-shrink: 0;
+    transition: width 180ms ease, opacity 180ms ease;
+    user-select: none;
+    z-index: 20;
+  }
+
+  .left-sidebar.collapsed {
+    width: 0;
+    border-right: none;
+    opacity: 0;
+    pointer-events: none;
+    overflow: hidden;
+  }
+
+  .sidebar-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .sidebar-scroll::-webkit-scrollbar {
+    width: 4px;
+  }
+  .sidebar-scroll::-webkit-scrollbar-thumb {
+    background: var(--line-border);
+    border-radius: 4px;
+  }
+
+  .tree-section-label {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+    padding: 4px 8px 4px;
+  }
+
+  .tree-list {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  .tree-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    padding: 6px 8px;
+    border-radius: 7px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--ink-control);
+    font-family: var(--font-ui);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    text-align: left;
+    transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+  }
+
+  .tree-row:hover {
+    background: var(--surface-chip);
+    color: var(--ink-primary);
+  }
+
+  .tree-row.active {
+    background: var(--surface-selected);
+    color: var(--ink-primary);
+    font-weight: 600;
+  }
+
+  .tree-row.drag-over {
+    background: var(--accent-web-bg);
+    border-color: var(--accent-web-border);
+    color: var(--accent-web-ink);
+  }
+
+  .tree-caret {
+    width: 14px;
+    height: 14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ink-muted);
+    flex-shrink: 0;
+    border-radius: 4px;
+    transition: transform 140ms ease;
+  }
+
+  .tree-caret:hover {
+    background: var(--surface-selected);
+    color: var(--ink-primary);
+  }
+
+  .tree-caret.expanded {
+    transform: rotate(90deg);
+  }
+
+  .tree-caret.spacer {
+    pointer-events: none;
+    opacity: 0;
+  }
+
+  .tree-icon {
+    color: var(--ink-secondary);
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .tree-row.active .tree-icon {
+    color: var(--ink-primary);
+  }
+
+  .tree-label {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .tree-count {
+    font-size: 10.5px;
+    color: var(--ink-count);
+    font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
+  }
+
+  .tree-children {
+    display: none;
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  .tree-children.open {
+    display: flex;
+  }
+
+  /* Sidebar Footer */
+  .sidebar-footer {
+    padding: 8px;
+    border-top: 1px solid var(--line-rail);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex-shrink: 0;
+  }
+
+  .sidebar-footer-btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 6px 8px;
+    border-radius: 7px;
+    border: none;
+    background: transparent;
+    color: var(--ink-secondary);
+    font-family: var(--font-ui);
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+    text-align: left;
+    transition: background 120ms ease, color 120ms ease;
+  }
+
+  .sidebar-footer-btn:hover {
+    background: var(--surface-chip);
+    color: var(--ink-primary);
+  }
+
+  /* Main Library Stage */
+  .library-stage {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    background: var(--ground-canvas);
+    overflow: hidden;
+    min-width: 0;
+    position: relative;
+  }
+
+  /* Update Banner */
+  .update-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 7px 18px;
+    background: var(--accent-web-bg);
+    border-bottom: 1px solid var(--accent-web-border);
+    font-size: 11.5px;
+    color: var(--ink-primary);
+    flex-shrink: 0;
+  }
+
+  .update-banner.hidden {
+    display: none;
+  }
+
+  .update-banner-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .update-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent-web-ink);
+    flex-shrink: 0;
+  }
+
+  .update-banner-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .banner-link {
+    border: none;
+    background: transparent;
+    color: var(--accent-web-ink);
+    font-family: var(--font-ui);
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 2px 6px;
+    border-radius: 5px;
+  }
+
+  .banner-link:hover {
+    background: var(--accent-web-bg-hover);
+  }
+
+  .banner-dismiss {
+    border: none;
+    background: transparent;
+    color: var(--ink-secondary);
+    width: 20px;
+    height: 20px;
+    border-radius: 5px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    font-size: 14px;
+  }
+
+  .banner-dismiss:hover {
+    background: var(--surface-selected);
+    color: var(--ink-primary);
+  }
+
+  /* Library Header */
+  .library-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 9px 18px;
+    border-bottom: 1px solid var(--line-subtle);
+    background: var(--ground-canvas);
+    flex-shrink: 0;
+    flex-wrap: wrap;
+    z-index: 25;
+  }
+
+  .header-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .sidebar-toggle-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--ink-secondary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+  }
+
+  .sidebar-toggle-btn:hover {
+    background: var(--ground-window);
+    color: var(--ink-primary);
+    border-color: var(--line-border);
+  }
+
+  .sidebar-toggle-btn .pane-fill {
+    fill: currentColor;
+    opacity: 0.85;
+    transition: opacity 160ms ease;
+  }
+
+  .sidebar-toggle-btn[aria-expanded="false"] .pane-fill {
+    opacity: 0;
+  }
+
+  /* Breadcrumbs */
+  .breadcrumbs {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 12.5px;
+    color: var(--ink-secondary);
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  .crumb-btn {
+    border: none;
+    background: transparent;
+    color: var(--ink-secondary);
+    font-family: var(--font-ui);
+    font-size: 12.5px;
+    font-weight: 500;
+    padding: 3px 6px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease;
+  }
+
+  .crumb-btn:hover {
+    background: var(--surface-chip);
+    color: var(--ink-primary);
+  }
+
+  .crumb-btn.current {
+    color: var(--ink-primary);
+    font-weight: 600;
+    cursor: default;
+  }
+
+  .crumb-btn.current:hover {
+    background: transparent;
+  }
+
+  .crumb-sep {
+    color: var(--ink-muted);
+    font-size: 11px;
+  }
+
+  /* Header Controls */
+  .header-controls {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+  }
+
+  .search-box {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 9px;
+    border-radius: 8px;
+    border: 1px solid var(--line-border);
+    background: var(--ground-window);
+    color: var(--ink-muted);
+    transition: border-color 140ms ease;
+  }
+
+  .search-box:focus-within {
+    border-color: var(--ink-muted);
+  }
+
+  .search-input {
+    border: none;
+    outline: none;
+    background: transparent;
+    font-family: var(--font-ui);
+    font-size: 11.5px;
+    color: var(--ink-primary);
+    width: 156px;
+  }
+
+  .search-input::placeholder {
+    color: var(--ink-placeholder);
+  }
+
+  /* Custom Sort Dropdown — Matching Model Picker Chip + Glass Popover */
+  .sort-dropdown {
+    position: relative;
+  }
+
+  .sort-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 9px;
+    border-radius: 8px;
+    border: 1px solid var(--line-border);
+    background: var(--ground-window);
+    color: var(--ink-control);
+    font-family: var(--font-ui);
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+    white-space: nowrap;
+  }
+
+  .sort-trigger:hover {
+    border-color: var(--ink-muted);
+    color: var(--ink-primary);
+  }
+
+  .sort-trigger svg {
+    color: var(--ink-muted);
+    flex-shrink: 0;
+  }
+
+  .sort-popover {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    min-width: 152px;
+    background: var(--glass-bg-menu);
+    backdrop-filter: var(--glass-blur-menu);
+    -webkit-backdrop-filter: var(--glass-blur-menu);
+    border: 1px solid var(--glass-border);
+    border-radius: 10px;
+    box-shadow: var(--glass-shadow);
+    padding: 5px;
+    display: none;
+    flex-direction: column;
+    gap: 2px;
+    z-index: 60;
+  }
+
+  .sort-popover.open {
+    display: flex;
+  }
+
+  .sort-opt {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 6px 8px;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    color: var(--ink-control);
+    font-family: var(--font-ui);
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+    text-align: left;
+    transition: background 120ms ease, color 120ms ease;
+  }
+
+  .sort-opt:hover {
+    background: var(--surface-chip);
+    color: var(--ink-primary);
+  }
+
+  .sort-opt.selected {
+    background: var(--surface-selected);
+    color: var(--ink-primary);
+    font-weight: 600;
+  }
+
+  /* View Switcher (Cards / List) — Matching Page-Color Segmented Control */
+  .view-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    height: 28px;
+    background: var(--ground-window);
+    border: 1px solid var(--line-border);
+    border-radius: 8px;
+    padding: 2px;
+  }
+
+  .view-toggle-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 22px;
+    padding: 0 7px;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    color: var(--ink-muted);
+    font-family: var(--font-ui);
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 140ms ease, color 140ms ease;
+  }
+
+  .view-toggle-btn:hover {
+    color: var(--ink-primary);
+  }
+
+  .view-toggle-btn.active {
+    background: var(--surface-selected);
+    color: var(--ink-primary);
+    font-weight: 600;
+  }
+
+  /* Secondary & Calm Glass Add PDF Button */
+  .btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 8px;
+    border: 1px solid var(--line-border);
+    background: var(--ground-window);
+    color: var(--ink-control);
+    font-family: var(--font-ui);
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+  }
+
+  .btn-secondary:hover {
+    background: var(--surface-chip);
+    color: var(--ink-primary);
+    border-color: var(--ink-muted);
+  }
+
+  .btn-add-pdf {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 8px;
+    border: 1px solid var(--glass-border);
+    background: var(--glass-bg);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+    color: var(--ink-primary);
+    font-family: var(--font-ui);
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+  }
+
+  [data-theme="dark"] .btn-add-pdf {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.13);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  }
+
+  .btn-add-pdf:hover {
+    background: var(--surface-selected);
+    border-color: var(--ink-muted);
+  }
+
+  [data-theme="dark"] .btn-add-pdf:hover {
+    background: rgba(255, 255, 255, 0.14);
+    border-color: rgba(255, 255, 255, 0.22);
+  }
+
+  .theme-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    border: 1px solid var(--line-border);
+    background: var(--ground-window);
+    color: var(--ink-secondary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease;
+  }
+
+  .theme-btn:hover {
+    background: var(--surface-chip);
+    color: var(--ink-primary);
+  }
+
+  /* Library Scroll Area */
+  .library-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px 22px 48px;
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+  }
+
+  .library-scroll::-webkit-scrollbar {
+    width: 6px;
+  }
+  .library-scroll::-webkit-scrollbar-thumb {
+    background: var(--line-border);
+    border-radius: 6px;
+  }
+
+  .section-heading {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ink-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    margin-bottom: 10px;
+  }
+
+  /* Subfolder Tiles */
+  .subfolders-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: 10px;
+  }
+
+  .folder-tile {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--surface-card-border);
+    background: var(--surface-card);
+    color: var(--ink-primary);
+    font-family: var(--font-ui);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    text-align: left;
+    transition: border-color 140ms ease, background 140ms ease;
+  }
+
+  .folder-tile:hover {
+    border-color: var(--ink-muted);
+  }
+
+  .folder-tile.drag-over {
+    background: var(--accent-web-bg);
+    border-color: var(--accent-web-border);
+  }
+
+  .folder-tile-icon {
+    color: var(--ink-secondary);
+    display: inline-flex;
+    flex-shrink: 0;
+  }
+
+  .folder-tile-name {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .folder-tile-count {
+    font-size: 11px;
+    color: var(--ink-count);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* =========================================================
+     PAPER CARDS — Full-bleed First Page on top + Glass Info below
+     ========================================================= */
+  .papers-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+    gap: 18px;
+  }
+
+  .paper-card {
+    border-radius: 12px;
+    border: 1px solid var(--surface-card-border);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    cursor: pointer;
+    background: transparent;
+    transition: border-color 160ms ease, transform 160ms ease, box-shadow 160ms ease;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+    position: relative;
+  }
+
+  [data-theme="dark"] .paper-card {
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.34);
+  }
+
+  .paper-card:hover {
+    border-color: var(--ink-muted);
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-sheet);
+  }
+
+  .paper-card.dragging {
+    opacity: 0.5;
+  }
+
+  /* Full-width Portrait Academic Paper First Page */
+  .paper-page-preview {
+    width: 100%;
+    aspect-ratio: 1 / 1.18;
+    background: #ffffff;
+    color: #171717;
+    padding: 16px 15px 12px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    position: relative;
+    font-family: var(--font-paper);
+    user-select: none;
+  }
+
+  [data-theme="dark"] .paper-page-preview {
+    background: #1b1b1c;
+    color: #e6e6e8;
+  }
+
+  .page-preview-title {
+    font-size: 9px;
+    font-weight: 700;
+    line-height: 1.28;
+    text-align: center;
+    letter-spacing: -0.1px;
+    margin-bottom: 4px;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .page-preview-authors {
+    font-family: var(--font-ui);
+    font-size: 6px;
+    line-height: 1.35;
+    color: #555555;
+    text-align: center;
+    margin-bottom: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .page-preview-affil {
+    font-family: var(--font-ui);
+    font-size: 5.2px;
+    color: #888888;
+    text-align: center;
+    margin-bottom: 8px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  [data-theme="dark"] .page-preview-authors {
+    color: #a1a1a8;
+  }
+
+  [data-theme="dark"] .page-preview-affil {
+    color: #77777e;
+  }
+
+  .page-preview-abstract-label {
+    font-size: 6px;
+    font-weight: 700;
+    text-align: center;
+    margin-bottom: 3px;
+    letter-spacing: 0.2px;
+  }
+
+  .page-preview-abstract {
+    font-size: 5.4px;
+    line-height: 1.48;
+    text-align: justify;
+    color: #333333;
+    padding: 0 8px;
+    margin-bottom: 8px;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  [data-theme="dark"] .page-preview-abstract {
+    color: #b8b8be;
+  }
+
+  .page-preview-cols {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 9px;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  .page-preview-col {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .page-preview-sec {
+    font-size: 6px;
+    font-weight: 700;
+    color: #171717;
+  }
+
+  [data-theme="dark"] .page-preview-sec {
+    color: #ededef;
+  }
+
+  .page-preview-text {
+    font-size: 5.2px;
+    line-height: 1.5;
+    text-align: justify;
+    color: #444444;
+  }
+
+  [data-theme="dark"] .page-preview-text {
+    color: #9e9ea5;
+  }
+
+  .page-preview-hl {
+    background: #fff17a;
+    border-radius: 1px;
+    padding: 0 1px;
+    color: #171717;
+  }
+
+  [data-theme="dark"] .page-preview-hl {
+    background: rgba(255, 241, 122, 0.28);
+    color: #fff6cc;
+  }
+
+  /* Subtle bottom fade on page preview */
+  .paper-page-preview::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 18px;
+    background: linear-gradient(to bottom, rgba(255,255,255,0), rgba(255,255,255,0.85));
+    pointer-events: none;
+  }
+
+  [data-theme="dark"] .paper-page-preview::after {
+    background: linear-gradient(to bottom, rgba(27,27,28,0), rgba(27,27,28,0.88));
+  }
+
+  /* Thin Reading-Progress Bar along bottom edge of page */
+  .progress-track {
+    height: 2.5px;
+    width: 100%;
+    background: var(--line-subtle);
+    flex-shrink: 0;
+  }
+
+  .progress-fill {
+    height: 100%;
+    background: var(--ink-primary);
+    transition: width 200ms ease;
+  }
+
+  /* Flat Liquid Glass Info Panel Below Paper */
+  .paper-glass-info {
+    padding: 11px 13px 12px;
+    background: var(--glass-bg);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+    border-top: 1px solid var(--glass-border);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    flex: 1;
+  }
+
+  .paper-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-primary);
+    line-height: 1.35;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .paper-authors {
+    font-size: 11px;
+    color: var(--ink-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .paper-meta {
+    margin-top: auto;
+    padding-top: 7px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 10.5px;
+    color: var(--ink-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .paper-status {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .paper-status.missing {
+    color: var(--danger-ink);
+    font-weight: 500;
+  }
+
+  .source-label {
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--ink-secondary);
+    padding: 1.5px 6px;
+    border-radius: 5px;
+    background: var(--surface-chip);
+    border: 1px solid var(--glass-border);
+    flex-shrink: 0;
+  }
+
+  /* =========================================================
+     LIST VIEW — Table-like Glass/Card Rows
+     ========================================================= */
+  .papers-list {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--surface-card-border);
+    border-radius: 12px;
+    overflow: hidden;
+    background: var(--glass-bg);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+  }
+
+  .list-header-row {
+    display: grid;
+    grid-template-columns: 38px minmax(200px, 2.2fr) minmax(120px, 1.1fr) 76px 140px 64px 84px;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--line-list);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.35px;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+    background: var(--glass-bg-tabs);
+    user-select: none;
+  }
+
+  .paper-list-row {
+    display: grid;
+    grid-template-columns: 38px minmax(200px, 2.2fr) minmax(120px, 1.1fr) 76px 140px 64px 84px;
+    align-items: center;
+    gap: 12px;
+    padding: 9px 14px;
+    border-bottom: 1px solid var(--line-subtle);
+    cursor: pointer;
+    transition: background 120ms ease;
+    font-size: 11.5px;
+  }
+
+  .paper-list-row:last-child {
+    border-bottom: none;
+  }
+
+  .paper-list-row:hover {
+    background: var(--surface-chip);
+  }
+
+  .paper-list-row.dragging {
+    opacity: 0.5;
+  }
+
+  /* Mini first-page thumbnail for List view */
+  .list-thumb {
+    width: 32px;
+    height: 42px;
+    border-radius: 4px;
+    border: 1px solid var(--surface-card-border);
+    background: #ffffff;
+    color: #171717;
+    padding: 4px 3px 2px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+    flex-shrink: 0;
+  }
+
+  [data-theme="dark"] .list-thumb {
+    background: #1b1b1c;
+    color: #e6e6e8;
+    border-color: #333337;
+  }
+
+  .list-thumb-title {
+    font-family: var(--font-paper);
+    font-size: 3.6px;
+    font-weight: 700;
+    line-height: 1.15;
+    text-align: center;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+
+  .list-thumb-cols {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px;
+    margin-top: 1px;
+  }
+
+  .list-thumb-lines {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5px;
+  }
+
+  .list-thumb-line {
+    height: 1.5px;
+    background: #d8d8dc;
+    border-radius: 1px;
+  }
+
+  [data-theme="dark"] .list-thumb-line {
+    background: #35353a;
+  }
+
+  .list-title-cell {
+    font-weight: 600;
+    color: var(--ink-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .list-authors-cell {
+    color: var(--ink-secondary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .list-progress-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 10.5px;
+    color: var(--ink-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .list-progress-bar {
+    height: 3px;
+    width: 100%;
+    border-radius: 2px;
+    background: var(--line-subtle);
+    overflow: hidden;
+  }
+
+  .list-progress-fill {
+    height: 100%;
+    background: var(--ink-primary);
+    border-radius: 2px;
+  }
+
+  .list-notes-cell,
+  .list-lastread-cell {
+    font-size: 11px;
+    color: var(--ink-muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .list-lastread-cell {
+    text-align: right;
+  }
+
+  /* Empty States */
+  .empty-state {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 48px 24px;
+    color: var(--ink-muted);
+    gap: 10px;
+  }
+
+  .empty-state-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    background: var(--surface-chip);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ink-secondary);
+  }
+
+  .empty-state-text {
+    font-size: 12.5px;
+    color: var(--ink-secondary);
+    max-width: 300px;
+  }
+
+  /* Right-Click Context Menu — Flat Liquid Glass */
+  .context-menu {
+    position: fixed;
+    z-index: 100;
+    min-width: 168px;
+    background: var(--glass-bg-menu);
+    backdrop-filter: var(--glass-blur-menu);
+    -webkit-backdrop-filter: var(--glass-blur-menu);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--glass-shadow);
+    border-radius: 10px;
+    padding: 5px;
+    display: none;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .context-menu.open {
+    display: flex;
+  }
+
+  .ctx-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 6px 9px;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    color: var(--ink-primary);
+    font-family: var(--font-ui);
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+    text-align: left;
+  }
+
+  .ctx-item:hover {
+    background: var(--surface-selected);
+  }
+
+  /* Drop PDFs Overlay */
+  .drop-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 110;
+    background: var(--glass-bg);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+
+  .drop-overlay.open {
+    display: flex;
+  }
+
+  .drop-box {
+    width: 100%;
+    max-width: 420px;
+    padding: 40px 28px;
+    border-radius: 16px;
+    border: 1.5px dashed var(--ink-muted);
+    background: var(--surface-card);
+    box-shadow: var(--glass-shadow);
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .drop-box-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ink-primary);
+  }
+
+  .drop-box-sub {
+    font-size: 11.5px;
+    color: var(--ink-secondary);
+  }
+
+  /* Toast */
+  .toast {
+    position: fixed;
+    top: 48px;
+    left: 50%;
+    transform: translateX(-50%) translateY(-8px);
+    background: var(--ink-primary);
+    color: var(--ground-window);
+    font-size: 11.5px;
+    font-weight: 500;
+    padding: 6px 13px;
+    border-radius: 999px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 160ms ease, transform 160ms ease;
+    z-index: 120;
+    box-shadow: var(--shadow-popover);
+  }
+
+  .toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+  @media (max-width: 960px) {
+    .list-header-row,
+    .paper-list-row {
+      grid-template-columns: 36px minmax(160px, 2fr) minmax(100px, 1fr) 70px 110px;
+    }
+    .list-col-notes,
+    .list-col-lastread {
+      display: none;
+    }
+  }
+
+  @media (max-width: 760px) {
+    .left-sidebar {
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      z-index: 30;
+    }
+    .search-input {
+      width: 110px;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div class="app-shell">
+  <!-- TOP DOCUMENT TABS BAR -->
+  <nav class="tabs-bar" id="tabs-bar" aria-label="Open tabs">
+    <div class="doc-tab active" data-tab-type="library" data-title="Library" role="tab" aria-selected="true">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+      <span class="tab-title">Library</span>
+    </div>
+    <div class="doc-tab" data-title="Attention Is All You Need" role="tab" aria-selected="false">
+      <span class="tab-title">Attention Is All You Need</span>
+      <button class="tab-close" type="button" aria-label="Close tab">×</button>
+    </div>
+    <div class="doc-tab" data-title="Deep Residual Learning for Image Recognition" role="tab" aria-selected="false">
+      <span class="tab-title">Deep Residual Learning for Image Recognition</span>
+      <button class="tab-close" type="button" aria-label="Close tab">×</button>
+    </div>
+    <div class="doc-tab" data-title="BERT: Pre-training of Deep Bidirectional Transformers" role="tab" aria-selected="false">
+      <span class="tab-title">BERT: Pre-training of Deep Bidirectional Transformers</span>
+      <button class="tab-close" type="button" aria-label="Close tab">×</button>
+    </div>
+    <button class="tab-add" id="tab-add" type="button" title="Open another paper" aria-label="Open another paper">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+    </button>
+  </nav>
+
+  <div class="library-workspace">
+    <!-- COLLAPSIBLE LEFT SIDEBAR -->
+    <aside class="left-sidebar" id="left-sidebar" aria-label="Library navigation">
+      <div class="sidebar-scroll" id="sidebar-tree">
+        <!-- Rendered by JS -->
+      </div>
+
+      <div class="sidebar-footer">
+        <button class="sidebar-footer-btn" id="btn-settings" type="button">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          Settings
+        </button>
+        <button class="sidebar-footer-btn" id="btn-quit" type="button">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          Quit Inline
+        </button>
+      </div>
+    </aside>
+
+    <!-- MAIN LIBRARY STAGE -->
+    <main class="library-stage">
+      <!-- New Version Available Banner -->
+      <div class="update-banner" id="update-banner">
+        <div class="update-banner-left">
+          <span class="update-dot" aria-hidden="true"></span>
+          <span>A new version of Inline (v1.4.2) is available</span>
+        </div>
+        <div class="update-banner-actions">
+          <button class="banner-link" id="btn-download" type="button">Download</button>
+          <button class="banner-link" id="btn-whats-new" type="button">What's new</button>
+          <button class="banner-dismiss" id="btn-dismiss-banner" type="button" aria-label="Dismiss update banner">×</button>
+        </div>
+      </div>
+
+      <!-- Library Header -->
+      <header class="library-header">
+        <div class="header-left">
+          <button class="sidebar-toggle-btn" id="sidebar-toggle-btn" type="button" aria-expanded="true" title="Collapse sidebar" aria-label="Toggle left sidebar">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="4" width="18" height="16" rx="2.5"/>
+              <path class="pane-fill" d="M3 6.5A2.5 2.5 0 0 1 5.5 4H9v16H5.5A2.5 2.5 0 0 1 3 17.5v-11z"/>
+              <line x1="9" y1="4" x2="9" y2="20"/>
+            </svg>
+          </button>
+
+          <nav class="breadcrumbs" id="breadcrumbs" aria-label="Breadcrumb"></nav>
+        </div>
+
+        <div class="header-controls">
+          <div class="search-box">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input class="search-input" id="search-input" type="search" placeholder="Search all papers…" aria-label="Search all papers">
+          </div>
+
+          <!-- Custom Sort Dropdown (Clean Chevron matching Model Picker) -->
+          <div class="sort-dropdown" id="sort-dropdown">
+            <button class="sort-trigger" id="sort-trigger" type="button" aria-haspopup="listbox" aria-expanded="false">
+              <span id="sort-label">Recently read</span>
+              <svg width="10.5" height="10.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="7 15 12 20 17 15"/><polyline points="7 9 12 4 17 9"/></svg>
+            </button>
+            <div class="sort-popover" id="sort-popover" role="listbox">
+              <button class="sort-opt selected" type="button" data-sort="recent">Recently read</button>
+              <button class="sort-opt" type="button" data-sort="added">Date added</button>
+              <button class="sort-opt" type="button" data-sort="title">Title</button>
+              <button class="sort-opt" type="button" data-sort="year">Year</button>
+            </div>
+          </div>
+
+          <!-- View Switcher: Cards / List -->
+          <div class="view-toggle" role="group" aria-label="Library view mode">
+            <button class="view-toggle-btn active" id="view-cards-btn" type="button" aria-pressed="true">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+              Cards
+            </button>
+            <button class="view-toggle-btn" id="view-list-btn" type="button" aria-pressed="false">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/></svg>
+              List
+            </button>
+          </div>
+
+          <button class="btn-secondary" id="btn-new-folder" type="button">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg>
+            New folder
+          </button>
+
+          <button class="btn-add-pdf" id="btn-add-pdf" type="button">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            Add PDF
+          </button>
+
+          <button class="theme-btn" id="btn-theme" type="button" title="Light / Dark theme" aria-label="Toggle Light or Dark Theme">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Library Content -->
+      <div class="library-scroll" id="library-scroll">
+        <!-- Rendered by JS -->
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- Hidden File Input for Add PDF -->
+<input type="file" id="pdf-file-input" accept="application/pdf,.pdf" multiple hidden>
+
+<!-- Right-Click Context Menu -->
+<div class="context-menu" id="context-menu" role="menu">
+  <button class="ctx-item" id="ctx-open" type="button">Go to Paper ↗</button>
+  <button class="ctx-item" id="ctx-bibtex" type="button">Copy BibTeX</button>
+</div>
+
+<!-- Drop PDFs Overlay -->
+<div class="drop-overlay" id="drop-overlay">
+  <div class="drop-box">
+    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><polyline points="9 15 12 12 15 15"/></svg>
+    <div class="drop-box-title">Drop PDFs to add them here</div>
+    <div class="drop-box-sub">Files will be added to the current folder</div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+  (function () {
+    const toastEl = document.getElementById('toast');
+    let toastTimer;
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1900);
+    }
+
+    // Data Model
+    const folders = {
+      'local-root': { id: 'local-root', name: 'Local files', source: 'local', parent: null, expanded: true },
+      'local-ml': { id: 'local-ml', name: 'Machine Learning', source: 'local', parent: 'local-root', expanded: true },
+      'local-transformers': { id: 'local-transformers', name: 'Transformers', source: 'local', parent: 'local-ml', expanded: false },
+      'local-vision': { id: 'local-vision', name: 'Computer Vision', source: 'local', parent: 'local-ml', expanded: false },
+      'local-systems': { id: 'local-systems', name: 'Systems & Compilers', source: 'local', parent: 'local-root', expanded: false },
+      'local-empty': { id: 'local-empty', name: 'Inbox', source: 'local', parent: 'local-root', expanded: false },
+
+      'zotero-root': { id: 'zotero-root', name: 'My Library', source: 'zotero', parent: null, expanded: true },
+      'zotero-nlp': { id: 'zotero-nlp', name: 'NLP & Alignment', source: 'zotero', parent: 'zotero-root', expanded: true },
+      'zotero-eval': { id: 'zotero-eval', name: 'Benchmarks', source: 'zotero', parent: 'zotero-nlp', expanded: false },
+      'zotero-unfiled': { id: 'zotero-unfiled', name: 'Unfiled', source: 'zotero', parent: 'zotero-root', expanded: false }
+    };
+
+    let papers = [
+      {
+        id: 'p1',
+        title: 'Attention Is All You Need',
+        authors: 'Ashish Vaswani, Noam Shazeer, Niki Parmar, Jakob Uszkoreit',
+        shortAuthors: 'Vaswani et al.',
+        affiliation: 'Google Brain · Google Research · University of Toronto',
+        abstract: 'The dominant sequence transduction models are based on complex recurrent or convolutional neural networks. We propose a new simple network architecture, the Transformer, based solely on attention mechanisms.',
+        col1: 'Recurrent neural networks, long short-term memory and gated recurrent neural networks in particular, have been firmly established as state of the art approaches in sequence modeling and transduction.',
+        col2: 'In this work we propose the Transformer, a model architecture eschewing recurrence and instead relying entirely on an attention mechanism to draw global dependencies between input and output.',
+        highlightPhrase: 'relying entirely on an attention mechanism',
+        year: 2017,
+        pages: 18,
+        currentPage: 4,
+        notes: 3,
+        source: 'local',
+        folderId: 'local-transformers',
+        lastRead: 100,
+        lastReadLabel: '12m ago',
+        addedAt: 100,
+        missing: false,
+        bibtex: '@inproceedings{vaswani2017attention,\n  title={Attention is All you Need},\n  author={Vaswani, Ashish and Shazeer, Noam and Parmar, Niki and Uszkoreit, Jakob},\n  year={2017}\n}'
+      },
+      {
+        id: 'p2',
+        title: 'Deep Residual Learning for Image Recognition',
+        authors: 'Kaiming He, Xiangyu Zhang, Shaoqing Ren, Jian Sun',
+        shortAuthors: 'He et al.',
+        affiliation: 'Microsoft Research',
+        abstract: 'Deeper neural networks are more difficult to train. We present a residual learning framework to ease the training of networks that are substantially deeper than those used previously.',
+        col1: 'Deep convolutional neural networks have led to a series of breakthroughs for image classification. Deep networks naturally integrate low/mid/high-level features and classifiers in an end-to-end fashion.',
+        col2: 'We explicitly reformulate the layers as learning residual functions with reference to the layer inputs, instead of learning unreferenced functions. Comprehensive empirical evidence shows these networks are easier to optimize.',
+        highlightPhrase: 'learning residual functions',
+        year: 2015,
+        pages: 12,
+        currentPage: 7,
+        notes: 2,
+        source: 'local',
+        folderId: 'local-vision',
+        lastRead: 95,
+        lastReadLabel: '2h ago',
+        addedAt: 92,
+        missing: false,
+        bibtex: '@inproceedings{he2016deep,\n  title={Deep Residual Learning for Image Recognition},\n  author={He, Kaiming and Zhang, Xiangyu and Ren, Shaoqing and Sun, Jian},\n  year={2015}\n}'
+      },
+      {
+        id: 'p3',
+        title: 'BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding',
+        authors: 'Jacob Devlin, Ming-Wei Chang, Kenton Lee, Kristina Toutanova',
+        shortAuthors: 'Devlin et al.',
+        affiliation: 'Google AI Language',
+        abstract: 'We introduce a new language representation model called BERT, which stands for Bidirectional Encoder Representations from Transformers, designed to pre-train deep bidirectional representations.',
+        col1: 'Language model pre-training has been shown to be effective for improving many natural language processing tasks. These include sentence-level tasks such as natural language inference and paraphrasing.',
+        col2: 'BERT alleviates the unidirectionality constraint by using a masked language model pre-training objective, inspired by the Cloze task, enabling the representation to fuse the left and the right context.',
+        highlightPhrase: 'masked language model',
+        year: 2018,
+        pages: 16,
+        currentPage: 9,
+        notes: 5,
+        source: 'zotero',
+        folderId: 'zotero-nlp',
+        lastRead: 90,
+        lastReadLabel: 'Yesterday',
+        addedAt: 88,
+        missing: false,
+        bibtex: '@article{devlin2018bert,\n  title={BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding},\n  author={Devlin, Jacob and Chang, Ming-Wei and Lee, Kenton and Toutanova, Kristina},\n  year={2018}\n}'
+      },
+      {
+        id: 'p4',
+        title: 'Language Models are Few-Shot Learners',
+        authors: 'Tom B. Brown, Benjamin Mann, Nick Ryder, Melanie Subbiah',
+        shortAuthors: 'Brown et al.',
+        affiliation: 'OpenAI',
+        abstract: 'Recent work has demonstrated substantial gains on many NLP tasks and benchmarks by pre-training on a large corpus of text followed by fine-tuning on a specific task.',
+        col1: 'Specifically, we train GPT-3, an autoregressive language model with 175 billion parameters, 10x more than any previous non-sparse language model, and test its performance in the few-shot setting.',
+        col2: 'For all tasks, GPT-3 is applied without any gradient updates or fine-tuning, with tasks and few-shot demonstrations specified purely via text interaction with the model.',
+        highlightPhrase: 'without any gradient updates',
+        year: 2020,
+        pages: 75,
+        currentPage: 12,
+        notes: 4,
+        source: 'local',
+        folderId: 'local-transformers',
+        lastRead: 82,
+        lastReadLabel: '2d ago',
+        addedAt: 85,
+        missing: false,
+        bibtex: '@article{brown2020language,\n  title={Language Models are Few-Shot Learners},\n  author={Brown, Tom and Mann, Benjamin and Ryder, Nick},\n  year={2020}\n}'
+      },
+      {
+        id: 'p5',
+        title: 'An Image is Worth 16x16 Words: Transformers for Image Recognition at Scale',
+        authors: 'Alexey Dosovitskiy, Lucas Beyer, Alexander Kolesnikov',
+        shortAuthors: 'Dosovitskiy et al.',
+        affiliation: 'Google Research, Brain Team',
+        abstract: 'While the Transformer architecture has become the de-facto standard for natural language processing tasks, its applications to computer vision remain limited.',
+        col1: 'In vision, attention is either applied in conjunction with convolutional networks, or used to replace certain components of convolutional networks while keeping their overall structure in place.',
+        col2: 'We show that this reliance on CNNs is not necessary and a pure transformer applied directly to sequences of image patches can perform very well on image classification tasks.',
+        highlightPhrase: 'sequences of image patches',
+        year: 2020,
+        pages: 21,
+        currentPage: 0,
+        notes: 0,
+        source: 'local',
+        folderId: 'local-vision',
+        lastRead: 0,
+        lastReadLabel: '—',
+        addedAt: 80,
+        missing: false,
+        bibtex: '@article{dosovitskiy2020image,\n  title={An Image is Worth 16x16 Words},\n  author={Dosovitskiy, Alexey and Beyer, Lucas},\n  year={2020}\n}'
+      },
+      {
+        id: 'p6',
+        title: 'MapReduce: Simplified Data Processing on Large Clusters',
+        authors: 'Jeffrey Dean, Sanjay Ghemawat',
+        shortAuthors: 'Dean & Ghemawat',
+        affiliation: 'Google, Inc.',
+        abstract: 'MapReduce is a programming model and an associated implementation for processing and generating large data sets. Users specify a map function and a reduce function.',
+        col1: 'Over the past five years, the authors and many others at Google have implemented hundreds of special-purpose computations that process large amounts of raw data, such as crawled documents.',
+        col2: 'Programs written in this functional style are automatically parallelized and executed on a large cluster of commodity machines. The run-time system takes care of partitioning input data.',
+        highlightPhrase: 'automatically parallelized',
+        year: 2004,
+        pages: 13,
+        currentPage: 13,
+        notes: 1,
+        source: 'local',
+        folderId: 'local-systems',
+        lastRead: 70,
+        lastReadLabel: '4d ago',
+        addedAt: 75,
+        missing: false,
+        bibtex: '@article{dean2008mapreduce,\n  title={MapReduce: Simplified Data Processing on Large Clusters},\n  author={Dean, Jeffrey and Ghemawat, Sanjay},\n  year={2004}\n}'
+      },
+      {
+        id: 'p7',
+        title: 'Training language models to follow instructions with human feedback',
+        authors: 'Long Ouyang, Jeff Wu, Xu Jiang, Diogo Almeida',
+        shortAuthors: 'Ouyang et al.',
+        affiliation: 'OpenAI',
+        abstract: 'Making language models bigger does not inherently make them better at following a user’s intent. We show an avenue for aligning language models with user intent via reinforcement learning.',
+        col1: 'Large language models can be prompted to perform a range of natural language processing tasks, given some examples of the task as input. However, these models often express unintended behaviors.',
+        col2: 'Starting with a set of labeler-written prompts and prompts submitted through the OpenAI API, we collect a dataset of labeler demonstrations of the desired model behavior.',
+        highlightPhrase: 'aligning language models',
+        year: 2022,
+        pages: 68,
+        currentPage: 0,
+        notes: 0,
+        source: 'zotero',
+        folderId: 'zotero-nlp',
+        lastRead: 0,
+        lastReadLabel: '—',
+        addedAt: 70,
+        missing: false,
+        bibtex: '@article{ouyang2022training,\n  title={Training language models to follow instructions with human feedback},\n  author={Ouyang, Long and Wu, Jeff},\n  year={2022}\n}'
+      },
+      {
+        id: 'p8',
+        title: 'Measuring Massive Multitask Language Understanding',
+        authors: 'Dan Hendrycks, Collin Burns, Steven Basart, Andy Zou',
+        shortAuthors: 'Hendrycks et al.',
+        affiliation: 'UC Berkeley · Columbia · UChicago',
+        abstract: 'We propose a new test to measure a text model’s multitask accuracy. The test covers 57 tasks including elementary mathematics, US history, computer science, law, and more.',
+        col1: 'To attain high accuracy on this test, models must possess extensive world knowledge and problem solving ability. By comprehensively evaluating the breadth and depth of a model’s academic knowledge.',
+        col2: 'We find that while most recent models have near random-chance accuracy, the very largest GPT-3 model improves over random chance by almost 20 percentage points on average.',
+        highlightPhrase: '57 tasks including',
+        year: 2020,
+        pages: 27,
+        currentPage: 0,
+        notes: 1,
+        source: 'zotero',
+        folderId: 'zotero-eval',
+        lastRead: 0,
+        lastReadLabel: '—',
+        addedAt: 65,
+        missing: true,
+        bibtex: '@article{hendrycks2020measuring,\n  title={Measuring Massive Multitask Language Understanding},\n  author={Hendrycks, Dan and Burns, Collin},\n  year={2020}\n}'
+      },
+      {
+        id: 'p9',
+        title: 'LoRA: Low-Rank Adaptation of Large Language Models',
+        authors: 'Edward J. Hu, Yelong Shen, Phillip Wallis, Zeyuan Allen-Zhu',
+        shortAuthors: 'Hu et al.',
+        affiliation: 'Microsoft Corporation',
+        abstract: 'An important paradigm of natural language processing consists of large-scale pre-training on general domain data and adaptation to particular tasks or domains.',
+        col1: 'As we pre-train larger models, full fine-tuning, which retrains all model parameters, becomes less feasible. Using GPT-3 175B as an example, deploying independent instances is prohibitively expensive.',
+        col2: 'We propose Low-Rank Adaptation, or LoRA, which freezes the pre-trained model weights and injects trainable rank decomposition matrices into each layer of the Transformer architecture.',
+        highlightPhrase: 'trainable rank decomposition',
+        year: 2021,
+        pages: 26,
+        currentPage: 6,
+        notes: 2,
+        source: 'zotero',
+        folderId: 'zotero-unfiled',
+        lastRead: 60,
+        lastReadLabel: '6d ago',
+        addedAt: 60,
+        missing: false,
+        bibtex: '@article{hu2021lora,\n  title={LoRA: Low-Rank Adaptation of Large Language Models},\n  author={Hu, Edward J and Shen, Yelong},\n  year={2021}\n}'
+      }
+    ];
+
+    let activeView = 'recently-read';
+    let searchQuery = '';
+    let sortBy = 'recent';
+    let viewMode = 'cards'; // 'cards' | 'list'
+    let draggedPaperId = null;
+    let contextPaperId = null;
+
+    // Helpers
+    function getChildFolders(parentId) {
+      return Object.values(folders).filter(f => f.parent === parentId);
+    }
+
+    function countPapersInFolderRecursive(folderId) {
+      let count = papers.filter(p => p.folderId === folderId).length;
+      getChildFolders(folderId).forEach(child => {
+        count += countPapersInFolderRecursive(child.id);
+      });
+      return count;
+    }
+
+    function getFolderPath(folderId) {
+      const path = [];
+      let curr = folders[folderId];
+      while (curr) {
+        path.unshift(curr);
+        curr = curr.parent ? folders[curr.parent] : null;
+      }
+      return path;
+    }
+
+    function highlightText(text, phrase) {
+      if (!phrase || !text.includes(phrase)) return text;
+      return text.replace(phrase, '<span class="page-preview-hl">' + phrase + '</span>');
+    }
+
+    // Render Sidebar Tree
+    const sidebarTree = document.getElementById('sidebar-tree');
+
+    function renderTreeNode(folder, depth) {
+      const children = getChildFolders(folder.id);
+      const hasChildren = children.length > 0;
+      const isActive = activeView === folder.id && !searchQuery;
+      const count = countPapersInFolderRecursive(folder.id);
+      const isUnfiled = folder.id === 'zotero-unfiled';
+
+      const wrap = document.createElement('div');
+      const row = document.createElement('button');
+      row.className = 'tree-row' + (isActive ? ' active' : '');
+      row.type = 'button';
+      row.style.paddingLeft = (8 + depth * 14) + 'px';
+      row.dataset.folderId = folder.id;
+
+      const caret = document.createElement('span');
+      caret.className = 'tree-caret' + (hasChildren ? (folder.expanded ? ' expanded' : '') : ' spacer');
+      caret.innerHTML = '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>';
+      if (hasChildren) {
+        caret.addEventListener('click', (e) => {
+          e.stopPropagation();
+          folder.expanded = !folder.expanded;
+          renderSidebar();
+        });
+      }
+
+      const icon = document.createElement('span');
+      icon.className = 'tree-icon';
+      if (isUnfiled) {
+        icon.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>';
+      } else {
+        icon.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>';
+      }
+
+      const label = document.createElement('span');
+      label.className = 'tree-label';
+      label.textContent = folder.name;
+
+      const countEl = document.createElement('span');
+      countEl.className = 'tree-count';
+      countEl.textContent = count;
+
+      row.append(caret, icon, label, countEl);
+      row.addEventListener('click', () => {
+        activeView = folder.id;
+        searchQuery = '';
+        document.getElementById('search-input').value = '';
+        renderAll();
+      });
+
+      if (folder.source === 'local') {
+        row.addEventListener('dragover', (e) => {
+          if (draggedPaperId) {
+            const p = papers.find(x => x.id === draggedPaperId);
+            if (p && p.source === 'local') {
+              e.preventDefault();
+              row.classList.add('drag-over');
+            }
+          }
+        });
+        row.addEventListener('dragleave', () => row.classList.remove('drag-over'));
+        row.addEventListener('drop', (e) => {
+          e.preventDefault();
+          row.classList.remove('drag-over');
+          if (draggedPaperId) {
+            movePaperToFolder(draggedPaperId, folder.id);
+          }
+        });
+      }
+
+      wrap.appendChild(row);
+
+      if (hasChildren) {
+        const childrenWrap = document.createElement('div');
+        childrenWrap.className = 'tree-children' + (folder.expanded ? ' open' : '');
+        children.forEach(c => childrenWrap.appendChild(renderTreeNode(c, depth + 1)));
+        wrap.appendChild(childrenWrap);
+      }
+
+      return wrap;
+    }
+
+    function renderSidebar() {
+      sidebarTree.innerHTML = '';
+
+      const recentCount = papers.filter(p => p.lastRead > 0).length;
+      const recentList = document.createElement('div');
+      recentList.className = 'tree-list';
+      const recentRow = document.createElement('button');
+      recentRow.className = 'tree-row' + (activeView === 'recently-read' && !searchQuery ? ' active' : '');
+      recentRow.type = 'button';
+      recentRow.innerHTML =
+        '<span class="tree-icon"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span>' +
+        '<span class="tree-label">Recently read</span>' +
+        '<span class="tree-count">' + recentCount + '</span>';
+      recentRow.addEventListener('click', () => {
+        activeView = 'recently-read';
+        searchQuery = '';
+        document.getElementById('search-input').value = '';
+        renderAll();
+      });
+      recentList.appendChild(recentRow);
+      sidebarTree.appendChild(recentList);
+
+      const localSec = document.createElement('div');
+      localSec.innerHTML = '<div class="tree-section-label">Local files</div>';
+      const localList = document.createElement('div');
+      localList.className = 'tree-list';
+      localList.appendChild(renderTreeNode(folders['local-root'], 0));
+      localSec.appendChild(localList);
+      sidebarTree.appendChild(localSec);
+
+      const zoteroSec = document.createElement('div');
+      zoteroSec.innerHTML = '<div class="tree-section-label">Zotero</div>';
+      const zoteroList = document.createElement('div');
+      zoteroList.className = 'tree-list';
+      zoteroList.appendChild(renderTreeNode(folders['zotero-root'], 0));
+      zoteroSec.appendChild(zoteroList);
+      sidebarTree.appendChild(zoteroSec);
+    }
+
+    // Render Breadcrumbs
+    function renderBreadcrumbs() {
+      const bc = document.getElementById('breadcrumbs');
+      bc.innerHTML = '';
+
+      if (searchQuery) {
+        const span = document.createElement('span');
+        span.className = 'crumb-btn current';
+        span.textContent = 'Search: “' + searchQuery + '”';
+        bc.appendChild(span);
+        return;
+      }
+
+      if (activeView === 'recently-read') {
+        const span = document.createElement('span');
+        span.className = 'crumb-btn current';
+        span.textContent = 'Recently read';
+        bc.appendChild(span);
+        return;
+      }
+
+      const path = getFolderPath(activeView);
+      path.forEach((folder, idx) => {
+        if (idx > 0) {
+          const sep = document.createElement('span');
+          sep.className = 'crumb-sep';
+          sep.textContent = '/';
+          bc.appendChild(sep);
+        }
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'crumb-btn' + (idx === path.length - 1 ? ' current' : '');
+        btn.textContent = folder.name;
+        if (idx < path.length - 1) {
+          btn.addEventListener('click', () => {
+            activeView = folder.id;
+            renderAll();
+          });
+        }
+        bc.appendChild(btn);
+      });
+    }
+
+    function bindPaperInteractions(el, paper) {
+      el.addEventListener('click', () => openPaper(paper));
+      el.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        openContextMenu(e.clientX, e.clientY, paper.id);
+      });
+
+      if (paper.source === 'local') {
+        el.draggable = true;
+        el.addEventListener('dragstart', () => {
+          draggedPaperId = paper.id;
+          el.classList.add('dragging');
+        });
+        el.addEventListener('dragend', () => {
+          draggedPaperId = null;
+          el.classList.remove('dragging');
+        });
+      }
+    }
+
+    // Render Main Stage
+    function renderStage() {
+      const scroll = document.getElementById('library-scroll');
+      scroll.innerHTML = '';
+
+      const isLocalFolder = !searchQuery && activeView !== 'recently-read' && folders[activeView]?.source === 'local';
+      document.getElementById('btn-new-folder').style.display = isLocalFolder ? 'inline-flex' : 'none';
+
+      // Subfolders
+      const subfolders = (!searchQuery && activeView !== 'recently-read') ? getChildFolders(activeView) : [];
+      if (subfolders.length > 0) {
+        const subSec = document.createElement('section');
+        subSec.innerHTML = '<div class="section-heading">Folders</div>';
+        const grid = document.createElement('div');
+        grid.className = 'subfolders-grid';
+
+        subfolders.forEach(sf => {
+          const tile = document.createElement('button');
+          tile.type = 'button';
+          tile.className = 'folder-tile';
+          tile.innerHTML =
+            '<span class="folder-tile-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></span>' +
+            '<span class="folder-tile-name">' + sf.name + '</span>' +
+            '<span class="folder-tile-count">' + countPapersInFolderRecursive(sf.id) + '</span>';
+          tile.addEventListener('click', () => {
+            activeView = sf.id;
+            renderAll();
+          });
+
+          if (sf.source === 'local') {
+            tile.addEventListener('dragover', (e) => {
+              if (draggedPaperId) {
+                const p = papers.find(x => x.id === draggedPaperId);
+                if (p && p.source === 'local') {
+                  e.preventDefault();
+                  tile.classList.add('drag-over');
+                }
+              }
+            });
+            tile.addEventListener('dragleave', () => tile.classList.remove('drag-over'));
+            tile.addEventListener('drop', (e) => {
+              e.preventDefault();
+              tile.classList.remove('drag-over');
+              if (draggedPaperId) movePaperToFolder(draggedPaperId, sf.id);
+            });
+          }
+
+          grid.appendChild(tile);
+        });
+
+        subSec.appendChild(grid);
+        scroll.appendChild(subSec);
+      }
+
+      // Filter Papers
+      let list = [];
+      if (searchQuery) {
+        const q = searchQuery.toLowerCase();
+        list = papers.filter(p =>
+          p.title.toLowerCase().includes(q) ||
+          p.authors.toLowerCase().includes(q) ||
+          p.shortAuthors.toLowerCase().includes(q) ||
+          String(p.year).includes(q)
+        );
+      } else if (activeView === 'recently-read') {
+        list = papers.filter(p => p.lastRead > 0);
+      } else {
+        list = papers.filter(p => p.folderId === activeView);
+      }
+
+      // Sort Papers
+      list.sort((a, b) => {
+        if (sortBy === 'recent') return b.lastRead - a.lastRead;
+        if (sortBy === 'added') return b.addedAt - a.addedAt;
+        if (sortBy === 'title') return a.title.localeCompare(b.title);
+        if (sortBy === 'year') return b.year - a.year;
+        return 0;
+      });
+
+      // Empty States
+      if (list.length === 0 && subfolders.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'empty-state';
+        const msg = activeView === 'recently-read'
+          ? 'Nothing read yet. Pick a paper from Local files or Zotero.'
+          : (searchQuery ? 'No papers match “' + searchQuery + '”.' : 'Empty folder. Drop PDFs here, or use Add PDF.');
+        empty.innerHTML =
+          '<div class="empty-state-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></div>' +
+          '<div class="empty-state-text">' + msg + '</div>';
+        scroll.appendChild(empty);
+        return;
+      }
+
+      if (list.length > 0) {
+        const papersSec = document.createElement('section');
+        if (subfolders.length > 0) {
+          papersSec.innerHTML = '<div class="section-heading">Papers</div>';
+        }
+
+        if (viewMode === 'cards') {
+          const grid = document.createElement('div');
+          grid.className = 'papers-grid';
+
+          list.forEach(paper => {
+            const card = document.createElement('article');
+            card.className = 'paper-card';
+
+            const pct = paper.pages > 0 ? Math.round((paper.currentPage / paper.pages) * 100) : 0;
+            const noteSuffix = paper.notes > 0 ? ' · ' + paper.notes + (paper.notes === 1 ? ' note' : ' notes') : '';
+            let statusText = '';
+            if (paper.missing) {
+              statusText = 'File not found';
+            } else if (paper.currentPage > 0) {
+              statusText = 'p. ' + paper.currentPage + ' of ' + paper.pages + ' · ' + pct + '%' + noteSuffix;
+            } else {
+              statusText = 'Not started · ' + paper.pages + ' p.' + noteSuffix;
+            }
+
+            const sourceText = paper.source === 'local' ? 'Local' : 'Zotero';
+
+            card.innerHTML =
+              '<div class="paper-page-preview">' +
+                '<div class="page-preview-title">' + paper.title + '</div>' +
+                '<div class="page-preview-authors">' + paper.authors + '</div>' +
+                '<div class="page-preview-affil">' + paper.affiliation + '</div>' +
+                '<div class="page-preview-abstract-label">Abstract</div>' +
+                '<div class="page-preview-abstract">' + paper.abstract + '</div>' +
+                '<div class="page-preview-cols">' +
+                  '<div class="page-preview-col">' +
+                    '<div class="page-preview-sec">1 Introduction</div>' +
+                    '<div class="page-preview-text">' + paper.col1 + '</div>' +
+                  '</div>' +
+                  '<div class="page-preview-col">' +
+                    '<div class="page-preview-text">' + highlightText(paper.col2, paper.highlightPhrase) + '</div>' +
+                  '</div>' +
+                '</div>' +
+              '</div>' +
+              '<div class="progress-track"><div class="progress-fill" style="width:' + (paper.missing ? 0 : pct) + '%"></div></div>' +
+              '<div class="paper-glass-info">' +
+                '<div class="paper-title">' + paper.title + '</div>' +
+                '<div class="paper-authors">' + paper.shortAuthors + ' · ' + paper.year + '</div>' +
+                '<div class="paper-meta">' +
+                  '<span class="paper-status' + (paper.missing ? ' missing' : '') + '">' + statusText + '</span>' +
+                  '<span class="source-label">' + sourceText + '</span>' +
+                '</div>' +
+              '</div>';
+
+            bindPaperInteractions(card, paper);
+            grid.appendChild(card);
+          });
+
+          papersSec.appendChild(grid);
+        } else {
+          // LIST VIEW
+          const listWrap = document.createElement('div');
+          listWrap.className = 'papers-list';
+
+          const header = document.createElement('div');
+          header.className = 'list-header-row';
+          header.innerHTML =
+            '<span></span>' +
+            '<span>Title</span>' +
+            '<span>Authors · Year</span>' +
+            '<span>Source</span>' +
+            '<span>Progress</span>' +
+            '<span class="list-col-notes">Notes</span>' +
+            '<span class="list-col-lastread" style="text-align:right">Last read</span>';
+          listWrap.appendChild(header);
+
+          list.forEach(paper => {
+            const row = document.createElement('div');
+            row.className = 'paper-list-row';
+
+            const pct = paper.pages > 0 ? Math.round((paper.currentPage / paper.pages) * 100) : 0;
+            let progLabel = '';
+            if (paper.missing) {
+              progLabel = '<span class="paper-status missing">File not found</span>';
+            } else if (paper.currentPage > 0) {
+              progLabel = 'p. ' + paper.currentPage + ' / ' + paper.pages + ' · ' + pct + '%';
+            } else {
+              progLabel = 'Not started';
+            }
+
+            const sourceText = paper.source === 'local' ? 'Local' : 'Zotero';
+
+            row.innerHTML =
+              '<div class="list-thumb">' +
+                '<div class="list-thumb-title">' + paper.title + '</div>' +
+                '<div class="list-thumb-cols">' +
+                  '<div class="list-thumb-lines"><div class="list-thumb-line"></div><div class="list-thumb-line"></div><div class="list-thumb-line"></div><div class="list-thumb-line"></div></div>' +
+                  '<div class="list-thumb-lines"><div class="list-thumb-line"></div><div class="list-thumb-line"></div><div class="list-thumb-line"></div><div class="list-thumb-line"></div></div>' +
+                '</div>' +
+              '</div>' +
+              '<div class="list-title-cell" title="' + paper.title + '">' + paper.title + '</div>' +
+              '<div class="list-authors-cell">' + paper.shortAuthors + ' · ' + paper.year + '</div>' +
+              '<div><span class="source-label">' + sourceText + '</span></div>' +
+              '<div class="list-progress-cell">' +
+                '<span>' + progLabel + '</span>' +
+                '<div class="list-progress-bar"><div class="list-progress-fill" style="width:' + (paper.missing ? 0 : pct) + '%"></div></div>' +
+              '</div>' +
+              '<div class="list-notes-cell list-col-notes">' + (paper.notes > 0 ? paper.notes + (paper.notes === 1 ? ' note' : ' notes') : '—') + '</div>' +
+              '<div class="list-lastread-cell list-col-lastread">' + paper.lastReadLabel + '</div>';
+
+            bindPaperInteractions(row, paper);
+            listWrap.appendChild(row);
+          });
+
+          papersSec.appendChild(listWrap);
+        }
+
+        scroll.appendChild(papersSec);
+      }
+    }
+
+    function renderAll() {
+      renderSidebar();
+      renderBreadcrumbs();
+      renderStage();
+    }
+
+    function movePaperToFolder(paperId, targetFolderId) {
+      const p = papers.find(x => x.id === paperId);
+      if (!p || p.folderId === targetFolderId) return;
+      p.folderId = targetFolderId;
+      showToast('Moved to ' + folders[targetFolderId].name);
+      renderAll();
+    }
+
+    function openPaper(paper) {
+      if (paper.missing) {
+        showToast('File not found on disk');
+        return;
+      }
+      showToast('Opening “' + paper.title + '”');
+    }
+
+    // Context Menu
+    const ctxMenu = document.getElementById('context-menu');
+    function openContextMenu(x, y, paperId) {
+      contextPaperId = paperId;
+      ctxMenu.style.left = Math.min(x, window.innerWidth - 180) + 'px';
+      ctxMenu.style.top = Math.min(y, window.innerHeight - 90) + 'px';
+      ctxMenu.classList.add('open');
+    }
+
+    document.getElementById('ctx-open').addEventListener('click', () => {
+      const p = papers.find(x => x.id === contextPaperId);
+      if (p) openPaper(p);
+      ctxMenu.classList.remove('open');
+    });
+
+    document.getElementById('ctx-bibtex').addEventListener('click', () => {
+      const p = papers.find(x => x.id === contextPaperId);
+      if (p) {
+        if (navigator.clipboard) navigator.clipboard.writeText(p.bibtex).catch(() => {});
+        showToast('BibTeX copied to clipboard');
+      }
+      ctxMenu.classList.remove('open');
+    });
+
+    // Custom Sort Dropdown
+    const sortTrigger = document.getElementById('sort-trigger');
+    const sortPopover = document.getElementById('sort-popover');
+    const sortLabel = document.getElementById('sort-label');
+
+    sortTrigger.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const open = sortPopover.classList.toggle('open');
+      sortTrigger.setAttribute('aria-expanded', String(open));
+    });
+
+    sortPopover.querySelectorAll('.sort-opt').forEach(opt => {
+      opt.addEventListener('click', (e) => {
+        e.stopPropagation();
+        sortBy = opt.dataset.sort;
+        sortLabel.textContent = opt.textContent;
+        sortPopover.querySelectorAll('.sort-opt').forEach(o => o.classList.remove('selected'));
+        opt.classList.add('selected');
+        sortPopover.classList.remove('open');
+        sortTrigger.setAttribute('aria-expanded', 'false');
+        renderStage();
+      });
+    });
+
+    document.addEventListener('click', () => {
+      ctxMenu.classList.remove('open');
+      sortPopover.classList.remove('open');
+      sortTrigger.setAttribute('aria-expanded', 'false');
+    });
+
+    // View Mode Toggle (Cards / List)
+    const viewCardsBtn = document.getElementById('view-cards-btn');
+    const viewListBtn = document.getElementById('view-list-btn');
+
+    function setViewMode(mode) {
+      viewMode = mode;
+      viewCardsBtn.classList.toggle('active', mode === 'cards');
+      viewCardsBtn.setAttribute('aria-pressed', String(mode === 'cards'));
+      viewListBtn.classList.toggle('active', mode === 'list');
+      viewListBtn.setAttribute('aria-pressed', String(mode === 'list'));
+      renderStage();
+    }
+
+    viewCardsBtn.addEventListener('click', () => setViewMode('cards'));
+    viewListBtn.addEventListener('click', () => setViewMode('list'));
+
+    // Search
+    document.getElementById('search-input').addEventListener('input', (e) => {
+      searchQuery = e.target.value.trim();
+      renderBreadcrumbs();
+      renderStage();
+    });
+
+    // New Folder
+    document.getElementById('btn-new-folder').addEventListener('click', () => {
+      if (activeView === 'recently-read' || folders[activeView]?.source !== 'local') return;
+      const name = prompt('New folder name:');
+      if (!name || !name.trim()) return;
+      const id = 'local-' + Date.now();
+      folders[id] = { id, name: name.trim(), source: 'local', parent: activeView, expanded: false };
+      folders[activeView].expanded = true;
+      showToast('Created folder “' + name.trim() + '”');
+      renderAll();
+    });
+
+    // Add PDF
+    const pdfInput = document.getElementById('pdf-file-input');
+    document.getElementById('btn-add-pdf').addEventListener('click', () => pdfInput.click());
+    pdfInput.addEventListener('change', (e) => {
+      const files = Array.from(e.target.files || []);
+      if (files.length) addPdfFiles(files);
+      pdfInput.value = '';
+    });
+
+    function addPdfFiles(files) {
+      const targetFolder = (activeView !== 'recently-read' && folders[activeView]?.source === 'local')
+        ? activeView
+        : 'local-root';
+      files.forEach((file, idx) => {
+        const title = file.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ');
+        papers.unshift({
+          id: 'p-' + Date.now() + '-' + idx,
+          title: title || 'Untitled Paper',
+          authors: 'Local PDF Document',
+          shortAuthors: 'Local PDF',
+          affiliation: 'Imported Document',
+          abstract: 'This document was imported from your local file system into Inline for reading, highlighting, and companion synthesis.',
+          col1: 'Open this paper to begin reading in Inline’s distraction-free viewer with side-by-side companion notes and highlight syncing.',
+          col2: 'Drag this card onto any local folder in the sidebar to organize your research library.',
+          highlightPhrase: '',
+          year: new Date().getFullYear(),
+          pages: 14,
+          currentPage: 0,
+          notes: 0,
+          source: 'local',
+          folderId: targetFolder,
+          lastRead: 0,
+          lastReadLabel: '—',
+          addedAt: Date.now() + idx,
+          missing: false,
+          bibtex: '@misc{local' + Date.now() + ', title={' + title + '}}'
+        });
+      });
+      showToast('Added ' + files.length + ' PDF' + (files.length > 1 ? 's' : '') + ' to ' + folders[targetFolder].name);
+      renderAll();
+    }
+
+    // Drop PDFs Anywhere Overlay
+    const dropOverlay = document.getElementById('drop-overlay');
+    let dragCounter = 0;
+    window.addEventListener('dragenter', (e) => {
+      if (e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files')) {
+        dragCounter++;
+        dropOverlay.classList.add('open');
+      }
+    });
+    window.addEventListener('dragleave', (e) => {
+      if (e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files')) {
+        dragCounter--;
+        if (dragCounter <= 0) {
+          dragCounter = 0;
+          dropOverlay.classList.remove('open');
+        }
+      }
+    });
+    window.addEventListener('dragover', (e) => {
+      if (e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files')) {
+        e.preventDefault();
+      }
+    });
+    window.addEventListener('drop', (e) => {
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+        e.preventDefault();
+        dragCounter = 0;
+        dropOverlay.classList.remove('open');
+        addPdfFiles(Array.from(e.dataTransfer.files));
+      }
+    });
+
+    // Sidebar Toggle
+    const leftSidebar = document.getElementById('left-sidebar');
+    const sidebarToggleBtn = document.getElementById('sidebar-toggle-btn');
+    sidebarToggleBtn.addEventListener('click', () => {
+      const collapsed = leftSidebar.classList.toggle('collapsed');
+      sidebarToggleBtn.setAttribute('aria-expanded', String(!collapsed));
+      sidebarToggleBtn.title = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
+    });
+
+    // Theme Toggle
+    document.getElementById('btn-theme').addEventListener('click', () => {
+      const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+      document.documentElement.setAttribute('data-theme', isDark ? 'light' : 'dark');
+    });
+
+    // Banner & Footer Actions
+    document.getElementById('btn-dismiss-banner').addEventListener('click', () => {
+      document.getElementById('update-banner').classList.add('hidden');
+    });
+    document.getElementById('btn-download').addEventListener('click', () => showToast('Downloading Inline v1.4.2…'));
+    document.getElementById('btn-whats-new').addEventListener('click', () => showToast('v1.4.2: Faster PDF indexing & Zotero sync'));
+    document.getElementById('btn-settings').addEventListener('click', () => showToast('Settings'));
+    document.getElementById('btn-quit').addEventListener('click', () => showToast('Quit Inline'));
+
+    // Document Tabs
+    const tabsBar = document.getElementById('tabs-bar');
+    tabsBar.addEventListener('click', (e) => {
+      const closeBtn = e.target.closest('.tab-close');
+      if (closeBtn) {
+        const tab = closeBtn.closest('.doc-tab');
+        tab.remove();
+        return;
+      }
+      const tab = e.target.closest('.doc-tab');
+      if (tab) {
+        tabsBar.querySelectorAll('.doc-tab').forEach(t => {
+          t.classList.remove('active');
+          t.setAttribute('aria-selected', 'false');
+        });
+        tab.classList.add('active');
+        tab.setAttribute('aria-selected', 'true');
+        document.title = 'Inline — ' + tab.dataset.title;
+      }
+    });
+
+    document.getElementById('tab-add').addEventListener('click', () => {
+      const newTab = document.createElement('div');
+      newTab.className = 'doc-tab';
+      newTab.dataset.title = 'Untitled Paper';
+      newTab.innerHTML = '<span class="tab-title">Untitled Paper</span><button class="tab-close" type="button" aria-label="Close tab">×</button>';
+      tabsBar.insertBefore(newTab, document.getElementById('tab-add'));
+    });
+
+    // Initial Render
+    renderAll();
+  })();
+</script>
+</body>
+</html>

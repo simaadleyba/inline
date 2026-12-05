@@ -1,21 +1,37 @@
+import './theme.js';
 import { showLibrary, lastNode } from './library.js';
 import { openReader, closeReader } from './reader.js';
-import { toast, esc } from './util.js';
-import { initOnboarding } from './onboarding.js';
+import { toast } from './util.js';
+import { checkUpdate } from './updates.js';
+import { tabsInit, tabsShow, tabsDrop } from './tabs.js';
+import { initOnboarding, showSettings, hideSettings, takePendingOpts } from './onboarding.js';
 
 const lib = document.getElementById('library');
 const reader = document.getElementById('reader');
+const settings = document.getElementById('settings-page');
 
 async function route() {
   const read = location.hash.match(/^#\/read\/([\w-]+)/);
   const node = location.hash.match(/^#\/lib\/(.+)$/);
+  const set = location.hash.match(/^#\/settings(?:\/(\w+))?/);
+  if (!set) hideSettings();
+  settings.hidden = !set;
   try {
-    if (read) {
+    if (set) {
+      closeReader();
+      lib.hidden = true;
+      reader.hidden = true;
+      tabsShow('settings');
+      document.title = 'Settings — Inline';
+      await showSettings(set[1], takePendingOpts());
+    } else if (read) {
       lib.hidden = true;
       reader.hidden = false;
+      tabsShow('reader', read[1]);
       await openReader(read[1]);
     } else {
       closeReader();
+      tabsShow('library');
       reader.hidden = true;
       lib.hidden = false;
       document.title = 'Inline';
@@ -25,10 +41,13 @@ async function route() {
     if (!e.userMessage) console.error(e);
     if (e.userMessage) toast(e.userMessage, 4200);
     else toast(read ? "Couldn't open that paper" : "Couldn't load the library");
+    // A paper that can't be opened (moved or deleted PDF, removed from the library) loses its tab.
+    if (read && (e.missing || /^404 /.test(e.message))) tabsDrop(read[1]);
     if (read) location.hash = '#/lib/' + encodeURIComponent(lastNode());
   }
 }
 
+tabsInit();
 addEventListener('hashchange', route);
 route();
 
@@ -53,31 +72,5 @@ async function heartbeat() {
 document.addEventListener('visibilitychange', heartbeat);
 setInterval(heartbeat, 20000);
 
-// "A new version is available" banner. The server asks GitHub at most once a
-// day and only for installed apps, so this is a cheap local call. Dismissing
-// hides it until the next version comes out.
-async function checkUpdate() {
-  let u;
-  try { u = await (await fetch('/api/update', { cache: 'no-store' })).json(); } catch { return; }
-  if (!u?.available) return;
-  let seen = null;
-  try { seen = localStorage.getItem('inline.updateDismissed'); } catch {}
-  if (seen === u.latest || document.getElementById('update-banner')) return;
-  const el = document.createElement('div');
-  el.id = 'update-banner';
-  el.setAttribute('role', 'status');
-  const gh = (x) => (/^https:\/\/github\.com\//.test(x || '') ? x : 'https://github.com/simaadleyba/inline/releases/latest');
-  const link = esc(gh(u.download || u.url)), notes = esc(gh(u.url));
-  el.innerHTML = `
-    <div class="ub-text"><strong>Inline ${esc(u.latest)} is available</strong><span>You have ${esc(u.current)}. Download it and drag it into Applications; your notes and settings stay.</span></div>
-    <a class="ub-go" href="${link}" target="_blank" rel="noopener">Download</a>
-    <a class="ub-notes" href="${notes}" target="_blank" rel="noopener">What's new</a>
-    <button class="ub-close" type="button" aria-label="Dismiss">×</button>`;
-  el.querySelector('.ub-close').onclick = () => {
-    try { localStorage.setItem('inline.updateDismissed', u.latest); } catch {}
-    el.remove();
-  };
-  document.body.append(el);
-}
 checkUpdate();
 setInterval(checkUpdate, 6 * 3600 * 1000);

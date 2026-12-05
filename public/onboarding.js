@@ -3,9 +3,15 @@
 // shows them as sections you can open in any order.
 import { esc } from './util.js';
 import { isNativeApp, pickFolder, openInBrowser, copyBrowserLink } from './native.js';
+import { getTheme, setTheme, toggleTheme } from './theme.js';
+import { MODELS, EFFORTS } from './models.js';
+import { tabsCloseSettings } from './tabs.js';
+import { quitInline } from './library.js';
+import { checkUpdate } from './updates.js';
 
 let S = null;            // last GET /api/settings
-let root = null;         // overlay element
+let root = null;         // overlay element (first-run onboarding)
+let page = null;         // the Settings page (a tab), #settings-page
 let mode = null;         // 'onboard' | 'settings'
 let stepIdx = 0;
 let section = 'ai';
@@ -122,7 +128,18 @@ function ensureRoot() {
   root.innerHTML = '<div class="ob-card"><div class="ob-top"></div><div class="ob-body"></div><div class="ob-foot"></div></div>';
   document.body.append(root);
 
-  root.addEventListener('click', async (e) => {
+  root.addEventListener('click', onShellClick);
+  // Keys typed in the overlay stay in the overlay (the reader has single-key shortcuts).
+  root.addEventListener('keydown', (e) => e.stopPropagation());
+  addEventListener('keydown', (e) => {
+    if (root.hidden || root.contains(e.target)) return;
+    e.stopImmediatePropagation();
+  }, true);
+  return root;
+}
+
+// Clicks inside the onboarding overlay or the Settings page (copy buttons, shell actions).
+async function onShellClick(e) {
     const c = e.target.closest('[data-copy]');
     if (c) {
       const ok = (c.dataset.link && isNativeApp() && await copyBrowserLink().catch(() => false)) || await copy(c.dataset.copy);
@@ -143,22 +160,9 @@ function ensureRoot() {
     if (e.target.closest('[data-act="open-browser"]')) return openInBrowser(inlineUrl());
     const s = e.target.closest('[data-shell]');
     if (s) return shellAction(s.dataset.shell, s.dataset.arg);
-    if (e.target === root && mode === 'settings') closeSettings();
-  });
-  // Keys typed in the overlay stay in the overlay (the reader has single-key shortcuts).
-  root.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && mode === 'settings') { e.preventDefault(); closeSettings(); }
-    e.stopPropagation();
-  });
-  addEventListener('keydown', (e) => {
-    if (root.hidden || root.contains(e.target)) return;
-    e.stopImmediatePropagation();
-    if (e.key === 'Escape' && mode === 'settings') closeSettings();
-  }, true);
-  return root;
 }
 
-const part = (cls) => root.querySelector('.' + cls);
+const part = (cls) => (mode === 'settings' ? page : root).querySelector('.' + cls);
 
 function shellAction(act, arg) {
   if (act === 'close') return closeSettings();
@@ -236,26 +240,87 @@ function finishOnboarding() {
 // ------------------------------------------------------------ settings
 
 const SECTIONS = [
-  ['ai', 'AI'],
-  ['library', 'Library'],
-  ['notion', 'Notion'],
-  ['about', 'About you'],
-  ['browser', 'Open in your browser'],
+  ['ai', 'AI', 'Choose how Inline connects to Claude and set your default model and reasoning effort.'],
+  ['library', 'Library', 'Where your papers and notes live, and whether Inline reads your Zotero library.'],
+  ['notion', 'Notion', 'Keep a Notion page for each paper with your highlights and notes.'],
+  ['about', 'About you', 'Claude uses this to pitch explanations at your level.'],
+  ['browser', 'Open in your browser', 'Inline also runs in any browser, with the same library and notes.'],
+  ['appearance', 'Appearance', 'Customize the interface theme and the default paper colour.'],
 ];
+const NAV_ICON = {
+  ai: '<path d="M8 1.8l1.2 3 3 1.2-3 1.2L8 10.2 6.8 7.2l-3-1.2 3-1.2z"/><path d="M12.2 10l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z"/>',
+  library: '<path d="M3 3.5h2.6v9H3zM7 3.5h2.6v9H7z"/><path d="M11.2 4l2.4-.6 1.6 8.8-2.4.6z"/>',
+  notion: '<rect x="2.5" y="2" width="11" height="12" rx="1.6"/><path d="M5.5 11V5.2l5 5.8V5"/>',
+  about: '<circle cx="8" cy="5.5" r="2.6"/><path d="M3 13.5c.6-2.6 2.6-3.8 5-3.8s4.4 1.2 5 3.8"/>',
+  browser: '<circle cx="8" cy="8" r="5.8"/><ellipse cx="8" cy="8" rx="2.5" ry="5.8"/><path d="M2.2 8h11.6"/>',
+  appearance: '<circle cx="8" cy="8" r="5.8"/><path d="M8 2.2v11.6" /><path d="M8 2.2a5.8 5.8 0 0 1 0 11.6z" fill="currentColor" opacity="0.4"/>',
+};
+const pstore = {
+  get(k, d) { try { const v = localStorage.getItem('inline:' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('inline:' + k, JSON.stringify(v)); } catch {} },
+};
 
-export async function openSettings(sec = 'ai', opts = {}) {
+// Entry point for everything that wants Settings (button, Mac menu, event): go to the route.
+export function openSettings(sec = 'ai', opts = {}) {
   if (mode === 'onboard' && root && !root.hidden) {
     // Already setting up: jump to the AI step instead.
     if (sec === 'ai') goStep(1);
     return;
   }
-  open('settings');
+  const s = SECTIONS.some(([k]) => k === sec) ? sec : 'ai';
+  const target = '#/settings/' + s;
+  if (location.hash === target || (mode === 'settings' && !page.hidden && location.hash.startsWith('#/settings'))) {
+    history.replaceState(null, '', target);
+    return showSettings(s, opts);
+  }
+  pendingOpts = opts;
+  location.hash = target;
+}
+let pendingOpts = null;
+export const takePendingOpts = () => { const o = pendingOpts; pendingOpts = null; return o || {}; };
+
+function buildPage() {
+  page = document.getElementById('settings-page');
+  page.querySelector('.set-nav').innerHTML = SECTIONS.map(([k, label]) =>
+    `<button type="button" class="node set-item" role="tab" data-shell="tab" data-arg="${k}"><span class="ico"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">${NAV_ICON[k]}</svg></span><span class="nm">${label}</span></button>`).join('');
+  page.addEventListener('click', onShellClick);
+  page.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); closeSettings(); }
+    e.stopPropagation();
+  });
+  addEventListener('keydown', (e) => {
+    if (mode !== 'settings' || page.hidden || page.contains(e.target)) return;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); closeSettings(); }
+  }, true);
+  const main = page.querySelector('.set-main');
+  const paintSide = () => {
+    const c = !!pstore.get('libSidebarCollapsed', false);
+    main.classList.toggle('side-collapsed', c);
+    const t = document.getElementById('set-toggle');
+    t.setAttribute('aria-expanded', !c);
+    t.title = c ? 'Show sidebar' : 'Collapse sidebar';
+    t.setAttribute('aria-label', t.title);
+  };
+  document.getElementById('set-toggle').addEventListener('click', () => { pstore.set('libSidebarCollapsed', !pstore.get('libSidebarCollapsed', false)); paintSide(); });
+  paintSide();
+  document.getElementById('set-theme').addEventListener('click', toggleTheme);
+  document.getElementById('set-quit').addEventListener('click', quitInline);
+  const msg = document.getElementById('set-update-msg');
+  document.getElementById('set-update').addEventListener('click', async () => {
+    msg.textContent = 'Checking…';
+    const u = await checkUpdate({ force: true });
+    msg.textContent = !u ? "Couldn't check for updates" : u.available ? `Inline ${u.latest} is available` : "You're up to date";
+  });
+  fetch('/api/ping', { cache: 'no-store' }).then((r) => r.json()).then((j) => {
+    document.getElementById('set-version').textContent = `Inline ${j.version || ''}`.trim();
+  }).catch(() => {});
+}
+
+// The Settings page (a tab): called by the router for #/settings[/<section>].
+export async function showSettings(sec = section, opts = {}) {
+  if (!page) buildPage();
+  mode = 'settings';
   section = SECTIONS.some(([k]) => k === sec) ? sec : 'ai';
-  part('ob-top').innerHTML = `
-    <div class="ob-shead"><h2 class="ob-stitle">Settings</h2>
-      <button type="button" class="ob-x" data-shell="close" aria-label="Close settings" title="Close (Esc)">${ICON.close}</button></div>
-    <nav class="ob-tabs" role="tablist">${SECTIONS.map(([k, label]) =>
-      `<button type="button" role="tab" data-shell="tab" data-arg="${k}">${label}</button>`).join('')}</nav>`;
   part('ob-foot').hidden = true;
   part('ob-body').innerHTML = '<div class="ob-wait">Loading…</div>';
   markTab();
@@ -269,16 +334,24 @@ export async function openSettings(sec = 'ai', opts = {}) {
   renderSection(opts.flow ?? (section === 'ai' && !S.ai?.backend));
 }
 
+// The router left the Settings page.
+export function hideSettings() {
+  if (mode === 'settings') { mode = null; ctx = null; }
+}
+
 function markTab() {
-  root.querySelectorAll('.ob-tabs [data-arg]').forEach((b) => {
+  const label = SECTIONS.find(([k]) => k === section)?.[1] || '';
+  page.querySelectorAll('.set-nav [data-arg]').forEach((b) => {
     const on = b.dataset.arg === section;
-    b.classList.toggle('on', on);
+    b.classList.toggle('active', on);
     b.setAttribute('aria-selected', on);
   });
+  document.getElementById('set-crumbs').innerHTML = `<span class="sep-root">Settings</span><span class="sep">/</span><span class="here">${esc(label)}</span>`;
 }
 
 function showSection(sec) {
   section = sec;
+  history.replaceState(null, '', '#/settings/' + sec);
   markTab();
   if (S) renderSection();
 }
@@ -286,6 +359,8 @@ function showSection(sec) {
 // flow = true opens a section's change flow instead of its summary.
 function renderSection(flow = false) {
   markTab();
+  const [, label, desc] = SECTIONS.find(([k]) => k === section);
+  page.querySelector('.set-title').innerHTML = `<h1>${esc(label)}</h1><p>${esc(desc)}</p>`;
   const foot = part('ob-foot');
   foot.hidden = !flow;
   foot.innerHTML = '<button type="button" class="ob-link quiet" data-shell="cancel">Cancel</button>';
@@ -297,16 +372,84 @@ function renderSection(flow = false) {
     notion: flow ? notionPanel : notionSummary,
     about: aboutPanel,
     browser: browserPanel,
+    appearance: appearancePanel,
   };
   mount(panels[section], { done, next: done, startFlow, saved: () => { dirty = true; } });
+  if (section === 'ai' && !flow) defaultsCards(part('ob-body'));
   focusFirst(part('ob-body'));
 }
 
 function closeSettings() {
-  hide();
-  mode = null;
-  if (dirty) { dirty = false; onChange(); }
+  tabsCloseSettings();
 }
+
+// ------------------------------------------------------------ settings: AI defaults, Appearance
+
+// Default model / effort: the same `model` and `effort` keys the reader's picker uses.
+function defaultsCards(body) {
+  const box = document.createElement('div');
+  box.className = 'set-card';
+  const draw = () => {
+    const model = pstore.get('model', 'sonnet'), effort = pstore.get('effort', 'medium');
+    box.innerHTML = `
+      <div class="set-label">Default model</div>
+      <div class="set-note">Used for new answers. You can also change it from the ask bar while reading.</div>
+      <div class="set-models" role="radiogroup" aria-label="Default model">${MODELS.map((m) => `
+        <button type="button" class="set-model${m.id === model ? ' sel' : ''}" role="radio" aria-checked="${m.id === model}" data-model="${m.id}">
+          <span class="set-model-name">${m.name}</span><span class="set-model-desc">${m.label}</span></button>`).join('')}</div>
+      <div class="set-div"></div>
+      <div class="set-label">Default effort</div>
+      <div class="set-note">How much Claude thinks before answering. Higher is slower and uses more of your plan.</div>
+      <div class="seg" role="radiogroup" aria-label="Default effort">${EFFORTS.map((e) => `
+        <button type="button" role="radio" aria-checked="${e.id === effort}" class="${e.id === effort ? 'sel' : ''}" data-effort="${e.id}">${e.name}</button>`).join('')}</div>`;
+  };
+  draw();
+  box.addEventListener('click', (e) => {
+    const m = e.target.closest('[data-model]'), f = e.target.closest('[data-effort]');
+    if (m) pstore.set('model', m.dataset.model);
+    else if (f) pstore.set('effort', f.dataset.effort);
+    else return;
+    draw();
+    box.querySelector(m ? `[data-model="${m.dataset.model}"]` : `[data-effort="${f.dataset.effort}"]`)?.focus();
+  });
+  body.append(box);
+}
+
+function appearancePanel(el) {
+  const draw = () => {
+    const theme = getTheme(), dark = !!pstore.get('darkPages', false);
+    const mini = (cls) => `<span class="pp ${cls}" aria-hidden="true"><i></i><i></i><i class="s"></i><i></i><i class="s"></i></span>`;
+    el.innerHTML = `
+      <div class="set-card">
+        <div class="set-row">
+          <div><div class="set-label">App theme</div><div class="set-note">Restyles the tabs bar, sidebars and cards. System follows your Mac.</div></div>
+          <div class="seg" role="radiogroup" aria-label="App theme">${[['light', 'Light'], ['dark', 'Dark'], ['system', 'System']].map(([k, l]) => `
+            <button type="button" role="radio" aria-checked="${theme === k}" class="${theme === k ? 'sel' : ''}" data-theme-choice="${k}">${l}</button>`).join('')}</div>
+        </div>
+        <div class="set-div"></div>
+        <div class="set-label">Default paper colour</div>
+        <div class="set-note">Independent of the app theme. Can also be switched while reading.</div>
+        <div class="set-papers" role="radiogroup" aria-label="Default paper colour">${[['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => `
+          <button type="button" class="set-paper${(k === 'dark') === dark ? ' sel' : ''}" role="radio" aria-checked="${(k === 'dark') === dark}" data-paper-color="${k}">${mini(k)}<span class="set-paper-label">${l}</span></button>`).join('')}</div>
+      </div>`;
+  };
+  draw();
+  el.onclick = (e) => {
+    const t = e.target.closest('[data-theme-choice]'), p = e.target.closest('[data-paper-color]');
+    if (t) setTheme(t.dataset.themeChoice);
+    else if (p) pstore.set('darkPages', p.dataset.paperColor === 'dark');
+    else return;
+    draw();
+    el.querySelector(t ? `[data-theme-choice="${t.dataset.themeChoice}"]` : `[data-paper-color="${p.dataset.paperColor}"]`)?.focus();
+  };
+}
+// The quick toggle (header, reader) or the OS can change the theme while this is showing.
+addEventListener('inline:theme', () => {
+  if (mode === 'settings' && section === 'appearance' && page && !page.hidden) {
+    const body = part('ob-body');
+    if (body.querySelector('[data-theme-choice]')) appearancePanel(body);
+  }
+});
 
 // ------------------------------------------------------------ panel: welcome / about you
 
@@ -956,7 +1099,7 @@ function notionSummary(el, c) {
   el.innerHTML = n.configured ? `
     <div class="ob-status ok"><span class="ob-badge">${ICON.check}</span>
       <div><div class="ob-st">Connected to “${esc(n.pageTitle || 'your page')}”</div>
-      <div class="ob-ss">Highlights and notes sync to a page per paper inside it.</div></div></div>
+      <div class="ob-ss ob-sync">Highlights and notes sync to a page per paper inside it.</div></div></div>
     ${n.pageUrl ? `<p class="ob-text"><a href="${esc(n.pageUrl)}" target="_blank" rel="noopener noreferrer">Open in Notion ↗</a></p>` : ''}
     ${errBox()}
     <div class="ob-actions left">
