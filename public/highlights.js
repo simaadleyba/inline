@@ -217,7 +217,7 @@ export function hlDrawPage(n) {
     const cls = `hl${h.note?.trim() ? ' has-note' : ''}${h.id === flashId ? ' flash' : ''}`;
     for (const r of rs) parts.push(`<div class="${cls}" style="left:${r.x * 100}%;top:${r.y * 100}%;width:${r.w * 100}%;height:${r.h * 100}%"></div>`);
     if (h.note?.trim() && h.rects[0].page === n) {
-      parts.push(`<button class="hl-marker" data-id="${h.id}" style="top:${h.rects[0].y * 100}%" title="${esc(h.note.slice(0, 140))}">${NOTE_SVG}</button>`);
+      parts.push(`<button class="hl-marker" data-id="${esc(h.id)}" style="top:${h.rects[0].y * 100}%" title="${esc(h.note.slice(0, 140))}">${NOTE_SVG}</button>`);
     }
   }
   for (const c of cites.get(n) || []) {
@@ -325,7 +325,7 @@ function showTip(z, at, pinned) {
   tip.classList.toggle('pinned', pinned);
   tip.setAttribute('style', zColors(z.color));
   tip.innerHTML = `
-    <div class="zt-head"><span class="z-tag">${ZKIND[z.type]}</span><span>p. ${z.page}</span></div>
+    <div class="zt-head"><span class="z-tag">${ZKIND[z.type]}</span><span>p. ${esc(z.page)}</span></div>
     ${z.comment ? `<div class="zt-body">${esc(z.comment)}</div>` : '<div class="zt-body muted">No comment</div>'}
     ${pinned ? '<div class="zt-foot">Edit in Zotero</div>' : ''}`;
   tip.hidden = false;
@@ -387,9 +387,9 @@ function renderList() {
   const own = !list.length
     ? `<p class="hl-empty-mini">No highlights in Inline yet. Select text, then <kbd>H</kbd> to highlight or <kbd>N</kbd> to add a note.</p>`
     : sorted.map((h) => `
-    <div class="hlc" data-id="${h.id}">
+    <div class="hlc" data-id="${esc(h.id)}">
       <div class="th-head">
-        <button class="th-page" data-act="jump" title="Go to this passage">p. ${h.page}</button>
+        <button class="th-page" data-act="jump" title="Go to this passage">p. ${esc(h.page)}</button>
         <span class="hlc-date">${new Date(h.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
         <div class="th-actions">
           <button data-act="explain" title="Ask Claude to explain this passage">Explain</button>
@@ -417,7 +417,7 @@ function zoteroGroup() {
     </div>` + zlist.map((z) => `
     <div class="hlc zc" data-zid="${esc(z.key)}" style="${zColors(z.color)}">
       <div class="th-head">
-        <button class="th-page" data-act="zjump" title="Go to this passage">p. ${z.page}</button>
+        <button class="th-page" data-act="zjump" title="Go to this passage">p. ${esc(z.page)}</button>
         <span class="z-tag">${ZKIND[z.type]}</span>
         <span class="hlc-date">${zDate(z.dateModified)}</span>
         ${z.text ? '<div class="th-actions"><button data-act="zexplain" title="Ask Claude to explain this passage">Explain</button></div>' : ''}

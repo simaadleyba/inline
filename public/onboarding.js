@@ -396,7 +396,7 @@ function defaultsCards(body) {
       <div class="set-note">Used for new answers. You can also change it from the ask bar while reading.</div>
       <div class="set-models" role="radiogroup" aria-label="Default model">${MODELS.map((m) => `
         <button type="button" class="set-model${m.id === model ? ' sel' : ''}" role="radio" aria-checked="${m.id === model}" data-model="${m.id}">
-          <span class="set-model-name">${m.name}</span><span class="set-model-desc">${m.label}</span></button>`).join('')}</div>
+          <span class="set-model-name">${m.name}</span><span class="set-model-desc">${m.note}</span></button>`).join('')}</div>
       <div class="set-div"></div>
       <div class="set-label">Default effort</div>
       <div class="set-note">How much Claude thinks before answering. Higher is slower and uses more of your plan.</div>

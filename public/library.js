@@ -122,11 +122,15 @@ function sortPapers(list) {
   return [...list].sort(cmp);
 }
 
+// Page numbers come from saved data: only ever show them as bounded integers.
+const pageNum = (n) => (Number.isSafeInteger(n) && n > 0 && n <= 100000 ? n : 0);
+
 function status(p) {
   if (p.missing) return 'File not found';
-  if (!p.lastOpened) return `Not started${p.numPages ? ` · ${p.numPages} pages` : ''}`;
-  if (!p.numPages) return `p. ${p.page}`;
-  return `p. ${p.page} of ${p.numPages} · ${Math.round((p.page / p.numPages) * 100)}%`;
+  const page = pageNum(p.page) || 1, total = pageNum(p.numPages);
+  if (!p.lastOpened) return `Not started${total ? ` · ${total} pages` : ''}`;
+  if (!total) return `p. ${page}`;
+  return `p. ${page} of ${total} · ${Math.round((Math.min(page, total) / total) * 100)}%`;
 }
 
 function renderContent() {
@@ -147,9 +151,9 @@ function renderContent() {
     return;
   }
   grid.innerHTML = papers.map((p) => {
-    const pct = p.numPages && p.lastOpened ? Math.min(100, (p.page / p.numPages) * 100) : 0;
+    const pct = pageNum(p.numPages) && p.lastOpened ? Math.min(100, ((pageNum(p.page) || 1) / pageNum(p.numPages)) * 100) : 0;
     const where = mixed ? `<span class="src">${p.source === 'zotero' ? 'Zotero' : 'Local'}</span>` : '';
-    return `<div class="card${p.missing ? ' missing' : ''}${pct ? '' : ' nopct'}" data-id="${p.id}"${p.source === 'local' && !p.missing ? ' draggable="true"' : ''}>
+    return `<div class="card${p.missing ? ' missing' : ''}${pct ? '' : ' nopct'}" data-id="${esc(p.id)}"${p.source === 'local' && !p.missing ? ' draggable="true"' : ''}>
       <div class="cover">
         ${p.hasThumb ? `<img src="/api/papers/${p.id}/thumb" alt="" loading="lazy" draggable="false">` : `<div class="ph">${esc(p.title)}</div>`}
         ${pct ? `<div class="bar-track"></div><div class="bar" style="width:${pct}%"></div>` : ''}
@@ -157,7 +161,7 @@ function renderContent() {
       <div class="card-info">
         <div class="t" title="${esc(p.title)}">${esc(p.title)}</div>
         ${p.authors ? `<div class="a">${esc(p.authors)}</div>` : '<div class="a"></div>'}
-        <div class="s">${where}${status(p)}${p.noteCount ? ` · ${p.noteCount} note${p.noteCount > 1 ? 's' : ''}` : ''}</div>
+        <div class="s">${where}${esc(status(p))}${p.noteCount ? ` · ${Number(p.noteCount)} note${p.noteCount > 1 ? 's' : ''}` : ''}</div>
         <div class="pct" aria-hidden="true"><i style="width:${pct}%"></i></div>
       </div>
     </div>`;
@@ -201,7 +205,7 @@ grid.addEventListener('click', (e) => {
   const card = e.target.closest('.card');
   if (!card) return;
   // A record whose PDF moved out of the papers folder: say so instead of failing to open.
-  if (card.classList.contains('missing')) return toast("Can't find this PDF. Put it back in your papers folder and it reappears with its notes.", 4200);
+  if (card.classList.contains('missing')) return toast("Can't find this PDF. Put it back in your papers folder and it opens again with its notes. Right-click to hide it.", 4600);
   location.hash = `#/read/${card.dataset.id}`;
 });
 // Right-click a paper: Go to Paper ↗ / Copy BibTeX.
@@ -216,6 +220,7 @@ grid.addEventListener('contextmenu', (e) => {
   const src = cardMenu.querySelector('[data-act="source"]');
   src.disabled = !menuPaper.sourceUrl;
   src.title = menuPaper.sourceUrl || 'No DOI, arXiv or source link for this paper';
+  cardMenu.querySelector('[data-act="hide"]').hidden = !(menuPaper.missing && menuPaper.source === 'local');
   cardMenu.hidden = false;
   const w = cardMenu.offsetWidth, h = cardMenu.offsetHeight;
   cardMenu.style.left = Math.min(e.clientX, innerWidth - w - 8) + 'px';
@@ -228,6 +233,11 @@ cardMenu.addEventListener('click', (e) => {
   closeCardMenu();
   if (b.dataset.act === 'source') window.open(p.sourceUrl, '_blank', 'noopener');
   if (b.dataset.act === 'bibtex') copyBibtex(p.id);
+  if (b.dataset.act === 'hide') {
+    api(`/api/papers/${p.id}/hide`, { method: 'POST' })
+      .then(() => { toast('Hidden. Its notes are kept, and it comes back if the PDF does.', 3600); loadItems(); })
+      .catch(() => toast("Couldn't hide this paper"));
+  }
 });
 function closeCardMenu() { cardMenu.hidden = true; menuPaper = null; }
 addEventListener('mousedown', (e) => { if (!cardMenu.hidden && !cardMenu.contains(e.target)) closeCardMenu(); }, true);

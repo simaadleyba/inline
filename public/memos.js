@@ -57,7 +57,7 @@ export function memoInit(opts) {
     try {
       const r = await api(`/api/papers/${paperId}/opennotes`, { method: 'POST' });
       toast('Opened ' + r.path.split('/').pop());
-    } catch { toast("Couldn't open the notes file"); }
+    } catch (e) { toast(e.userMessage || "Couldn't open the notes file", 4200); }
   });
 }
 
@@ -140,9 +140,9 @@ function render() {
   }
   const fmt = (t) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   el.innerHTML = list.map((n) => `
-    <div class="memo" data-id="${n.id}">
+    <div class="memo" data-id="${esc(n.id)}">
       <div class="th-head">
-        ${n.page ? `<button class="th-page" data-act="page" title="Go to this page">p. ${n.page}</button>` : ''}
+        ${n.page ? `<button class="th-page" data-act="page" title="Go to this page">p. ${esc(n.page)}</button>` : ''}
         <span class="hlc-date">${fmt(n.createdAt)}</span>
         <div class="th-actions"><button data-act="remove" title="Delete note">✕</button></div>
       </div>

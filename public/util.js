@@ -5,7 +5,12 @@ export async function api(url, opts = {}) {
     init.body = JSON.stringify(opts.body);
   }
   const r = await fetch(url, init);
-  if (!r.ok) throw new Error(`${r.status} ${url}`);
+  if (!r.ok) {
+    const e = new Error(`${r.status} ${url}`);
+    e.status = r.status;
+    try { e.userMessage = (await r.json())?.message; } catch {}
+    throw e;
+  }
   return r.json();
 }
 

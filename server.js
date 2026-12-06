@@ -8,7 +8,8 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import crypto from 'node:crypto';
-import { spawn } from 'node:child_process';
+import { spawn, execFile, execFileSync } from 'node:child_process';
+import { pipeline } from 'node:stream';
 import { loadZotero, collectionPath } from './zotero.js';
 import { loadNotionConfig, syncPaper, verifyNotion } from './notion.js';
 import { lookupReference } from './lookup.js';
@@ -39,6 +40,62 @@ const CLAUDE_CWD = path.join(os.tmpdir(), 'inline-claude');
 // a new install shouldn't make folders in ~/Documents before onboarding.
 for (const d of [DATA_DIR, THUMBS_DIR, THREADS_DIR, HIGHLIGHTS_DIR, MEMOS_DIR, SESSIONS_DIR, CLAUDE_CWD]) {
   fs.mkdirSync(d, { recursive: true });
+}
+
+// ---- one writer per data home
+//
+// Two servers on the same data folder would overwrite each other's files, so a
+// server takes data/server.lock before it reads or writes anything else, and
+// exits (code 3) if another live Inline holds it. The Mac app then attaches to
+// that one. A lock left by a crashed server is taken over.
+const LOCK_FILE = path.join(DATA_DIR, 'server.lock');
+const EXIT_LOCKED = 3;
+let ownsLock = false;
+
+function lockHolderAlive(pid) {
+  if (!Number.isSafeInteger(pid) || pid <= 0 || pid === process.pid) return false;
+  try { process.kill(pid, 0); } catch (e) { if (e.code !== 'EPERM') return false; }
+  // The pid could have been reused by an unrelated program after a crash.
+  try {
+    const cmd = execFileSync('/bin/ps', ['-p', String(pid), '-o', 'command='], { encoding: 'utf8', timeout: 3000 });
+    return /server\.js/.test(cmd);
+  } catch { return false; }
+}
+
+function acquireLock() {
+  const mine = { pid: process.pid, port: PORT, version: VERSION, startedAt: Date.now() };
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      fs.writeFileSync(LOCK_FILE, JSON.stringify(mine), { flag: 'wx', mode: 0o600 });
+      ownsLock = true;
+      return null;
+    } catch (e) { if (e.code !== 'EEXIST') throw e; }
+    let other = null;
+    try { other = JSON.parse(fs.readFileSync(LOCK_FILE, 'utf8')); } catch {}
+    if (other && lockHolderAlive(other.pid)) return other;
+    // Stale: move it aside first, so two servers starting together can't both take over.
+    const aside = `${LOCK_FILE}.${process.pid}.stale`;
+    try { fs.renameSync(LOCK_FILE, aside); fs.unlinkSync(aside); } catch {}
+  }
+  return { pid: null };
+}
+
+function releaseLock() {
+  if (!ownsLock) return;
+  ownsLock = false;
+  try {
+    if (JSON.parse(fs.readFileSync(LOCK_FILE, 'utf8')).pid === process.pid) fs.unlinkSync(LOCK_FILE);
+  } catch {}
+}
+
+{
+  const holder = acquireLock();
+  if (holder) {
+    console.error(`Another Inline${holder.pid ? ` (pid ${holder.pid}${holder.port ? `, port ${holder.port}` : ''})` : ''} is already using the data folder ${HOME}. Not starting a second one.`);
+    console.error(`INLINE_LOCKED ${JSON.stringify(holder)}`);
+    process.exit(EXIT_LOCKED);
+  }
+  process.on('exit', releaseLock);
 }
 
 const libraryDir = () => S.config().libraryDir;
@@ -175,6 +232,7 @@ function syncLibrary() {
     if (fp && p.fp !== fp) { p.fp = fp; changed = true; }
     if (p.dev !== f.dev || p.ino !== f.ino) { Object.assign(p, { dev: f.dev, ino: f.ino }); changed = true; }
     if (p.missing) { delete p.missing; changed = true; }
+    if (p.hiddenMissing) { delete p.hiddenMissing; changed = true; }
     if (p.source !== 'local') { p.source = 'local'; changed = true; }
     seen.add(p.id);
   };
@@ -224,6 +282,14 @@ function syncLibrary() {
 }
 
 const localVisible = (p) => p.source === 'local' && !p.missing && localOnline;
+// In the Library, a paper whose PDF moved out of the papers folder stays listed
+// as "File not found" (with its notes) until it comes back or the user hides it.
+const localListed = (p) => p.source === 'local' && localOnline && !(p.missing && p.hiddenMissing);
+// The folder a local paper is listed in: its own, or the top level if that folder is gone too.
+function localDirOf(p) {
+  const d = path.dirname(p.file);
+  return d === '.' || localFolders.includes(d) ? d : '.';
+}
 
 // ---- unified paper access (local files + Zotero)
 
@@ -255,7 +321,7 @@ function recordFor(id) {
 const pdfPath = (p) => (p.source === 'zotero' ? p.file : safeJoin(libraryDir(), p.file));
 
 function allPapers() {
-  const local = Object.values(db.papers).filter(localVisible);
+  const local = Object.values(db.papers).filter(localListed);
   const z = zotero();
   return [...local, ...(z ? z.papers.map((m) => getPaper(m.id)) : [])];
 }
@@ -275,6 +341,8 @@ function paperView(p) {
   const { abstract, authorList, bib, creators, dev, ino, fp, mtimeMs, ...rest } = p;
   return {
     ...rest,
+    page: isPageCount(p.page) ? p.page : 1,
+    numPages: isPageCount(p.numPages) ? p.numPages : null,
     sourceUrl: sourceUrl(p),
     file: p.source === 'zotero' ? path.basename(p.file) : p.file,
     folder: folderOf(p),
@@ -341,7 +409,7 @@ function listItems(node, q) {
     list = papers.filter((p) => p.lastOpened).sort((a, b) => b.lastOpened - a.lastOpened).slice(0, 60);
   } else if (node === 'local' || node.startsWith('local:')) {
     const rel = node === 'local' ? '.' : node.slice(6);
-    list = papers.filter((p) => p.source === 'local' && path.dirname(p.file) === rel);
+    list = papers.filter((p) => p.source === 'local' && localDirOf(p) === rel);
   } else if (/^z:\d+$/.test(node)) {
     const lib = Number(node.slice(2));
     list = papers.filter((p) => p.source === 'zotero' && p.libraryID === lib);
@@ -402,6 +470,8 @@ const MIME = {
 // Only these parts of node_modules are served to the browser.
 const VENDOR = {
   '/vendor/pdfjs/build/': path.join(ROOT, 'node_modules/pdfjs-dist/build/'),
+  '/vendor/pdfjs/legacy/build/': path.join(ROOT, 'node_modules/pdfjs-dist/legacy/build/'),
+  '/vendor/pdfjs/legacy/web/': path.join(ROOT, 'node_modules/pdfjs-dist/legacy/web/'),
   '/vendor/pdfjs/web/': path.join(ROOT, 'node_modules/pdfjs-dist/web/'),
   '/vendor/pdfjs/cmaps/': path.join(ROOT, 'node_modules/pdfjs-dist/cmaps/'),
   '/vendor/pdfjs/standard_fonts/': path.join(ROOT, 'node_modules/pdfjs-dist/standard_fonts/'),
@@ -412,16 +482,41 @@ const VENDOR_FILES = {
   '/vendor/purify.js': path.join(ROOT, 'node_modules/dompurify/dist/purify.es.mjs'),
 };
 
+// Opens the file once and streams from that descriptor, so a file deleted or a
+// drive ejected mid-request ends this response instead of crashing the server.
 function sendFile(res, file, extraHeaders = {}) {
-  fs.stat(file, (err, st) => {
-    if (err || !st.isFile()) return sendJson(res, 404, { error: 'not found' });
-    res.writeHead(200, {
-      'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
-      'Content-Length': st.size,
-      'Cache-Control': 'no-cache',
-      ...extraHeaders,
+  fs.open(file, 'r', (err, fd) => {
+    if (err) return sendJson(res, 404, { error: 'not found' });
+    fs.fstat(fd, (err2, st) => {
+      if (err2 || !st.isFile()) {
+        fs.close(fd, () => {});
+        return sendJson(res, 404, { error: 'not found' });
+      }
+      res.writeHead(200, {
+        'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
+        'Content-Length': st.size,
+        'Cache-Control': 'no-cache',
+        ...extraHeaders,
+      });
+      if (!st.size) { fs.close(fd, () => {}); return res.end(); }
+      const stream = fs.createReadStream(null, { fd, start: 0, end: st.size - 1, autoClose: true });
+      pipeline(stream, res, (e) => {
+        if (e && e.code !== 'ERR_STREAM_PREMATURE_CLOSE') console.warn(`[file] ${path.basename(file)}: ${e.message}`);
+      });
     });
-    fs.createReadStream(file).pipe(res);
+  });
+}
+
+// `open <file>` with the default app. Resolves to an error message, or null.
+function openWithSystem(file) {
+  return new Promise((resolve) => {
+    let child;
+    try {
+      child = execFile('/usr/bin/open', [file], { timeout: 15000 }, (error, _out, stderr) => {
+        resolve(error ? (String(stderr || '').trim() || error.message) : null);
+      });
+    } catch (error) { return resolve(error.message); }
+    child.on('error', (error) => resolve(error.message));
   });
 }
 
@@ -611,6 +706,7 @@ function runClaude({ prompt, sessionId, model, effort, paperText, web, onDelta, 
   child.on('close', (code) => {
     if (!finished) onError(stderr.trim() || `claude exited with code ${code}`);
   });
+  child.stdin.on('error', (e) => console.warn('[claude] stdin:', e.message)); // e.g. EPIPE if it exits early
   child.stdin.end(prompt);
   return () => { if (!finished) child.kill('SIGTERM'); };
 }
@@ -709,6 +805,17 @@ const isString = (value) => typeof value === 'string';
 const optionalString = (value) => value == null || isString(value);
 const isPage = (value) => Number.isSafeInteger(value) && value > 0;
 const optionalTimestamp = (value) => value == null || Number.isFinite(value);
+// Paper fields the reader may PATCH. Page numbers and counts are bounded integers.
+const MAX_PAGES = 100000;
+const isPageCount = (value) => isPage(value) && value <= MAX_PAGES;
+function validPaperField(key, value) {
+  if (key === 'page' || key === 'numPages') return isPageCount(value);
+  if (key === 'lastOpened') return value === null || (Number.isFinite(value) && value >= 0);
+  if (key === 'title') return isString(value) && value.trim().length > 0 && value.length <= 1000;
+  if (key === 'authors') return isString(value) && value.length <= 2000;
+  if (key === 'titleSource') return ['filename', 'pdf', 'zotero', 'user'].includes(value);
+  return false;
+}
 const validReference = (entry) => isObject(entry) && isString(entry.title) &&
   (entry.authors == null || (Array.isArray(entry.authors) && entry.authors.every(isString)));
 const validLookup = (value) => value == null || (Array.isArray(value)
@@ -1423,6 +1530,9 @@ async function route(req, res) {
       const b = await readJson(req);
       const rec = recordFor(paper.id);
       const keys = paper.source === 'zotero' ? ['page', 'numPages', 'lastOpened', 'title'] : ['page', 'numPages', 'title', 'authors', 'titleSource', 'lastOpened'];
+      if (!isObject(b)) return fail(res, 400, 'invalid_patch', 'Expected an object.');
+      const bad = keys.find((k) => k in b && !validPaperField(k, b[k]));
+      if (bad) return fail(res, 400, 'invalid_patch', `Invalid ${bad}.`);
       for (const k of keys) if (k in b) rec[k] = b[k];
       saveDb();
       return sendJson(res, 200, paperView(getPaper(paper.id)));
@@ -1433,6 +1543,14 @@ async function route(req, res) {
       return sendFile(res, file);
     }
     if (sub === 'bibtex') return sendJson(res, 200, { bibtex: bibtex(paper) });
+    if (sub === 'hide' && req.method === 'POST') {
+      // Only for a paper whose file is gone. The record, highlights and notes are kept,
+      // and the paper comes back by itself if the file reappears.
+      if (paper.source !== 'local' || !paper.missing) return fail(res, 400, 'not_missing', 'Only papers whose file is missing can be hidden.');
+      paper.hiddenMissing = true;
+      saveDb();
+      return sendJson(res, 200, { ok: true });
+    }
     if (sub === 'zotero-annotations' && req.method === 'GET') {
       // Read-only: Zotero's annotations on this PDF, from the fresh copy of its database.
       const zann = zoteroAnnotationsFor(paper);
@@ -1474,7 +1592,11 @@ async function route(req, res) {
     }
     if (sub === 'opennotes' && req.method === 'POST') {
       const { file } = ensureNotesFile(paper);
-      spawn('open', [file], { stdio: 'ignore', detached: true }).unref();
+      const error = await openWithSystem(file);
+      if (error) {
+        console.warn('[notes] open failed:', error);
+        return fail(res, 500, 'open_failed', "Couldn't open the notes file. It is saved at " + tildify(file));
+      }
       return sendJson(res, 200, { ok: true, path: file });
     }
     if (sub === 'notes') {

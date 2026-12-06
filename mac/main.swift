@@ -13,6 +13,7 @@ import UniformTypeIdentifiers
 let kBundleID = "app.inline.Inline"
 let kDefaultPort = 8110
 let kFallbackPort = 8111
+let kExitLocked: Int32 = 3   // server.js: another live Inline holds data/server.lock
 
 // MARK: - Configuration
 
@@ -35,7 +36,9 @@ struct Config {
         else if defaults.integer(forKey: "Port") > 0 { port = defaults.integer(forKey: "Port") }
 
         // Dev mode: `defaults write app.inline.Inline ServerDir <repo>` runs that repo's server.
-        if let dir = defaults.string(forKey: "ServerDir"), !dir.isEmpty {
+        // Only a dev build (bin/build-app.sh --dev) honors it: a release app installed later
+        // must not keep running a repo's server or data. The defaults themselves are left alone.
+        if isDevBuild, let dir = defaults.string(forKey: "ServerDir"), !dir.isEmpty {
             let server = expand(dir)
             let home = defaults.string(forKey: "HomeDir").map(expand) ?? server
             return Config(mode: .dev, serverDir: server, homeDir: home, nodePath: findSystemNode(), port: port)
@@ -45,9 +48,9 @@ struct Config {
         let bundledNode = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/node").path
         var home = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
             .appendingPathComponent("Inline", isDirectory: true)
-        // Hidden overrides, for testing a build against a throwaway data folder.
+        // Hidden override, for testing a build against a throwaway data folder.
         if let h = env["INLINE_HOME_OVERRIDE"], !h.isEmpty { home = expand(h) }
-        else if let h = defaults.string(forKey: "HomeDir"), !h.isEmpty { home = expand(h) }
+        else if isDevBuild, let h = defaults.string(forKey: "HomeDir"), !h.isEmpty { home = expand(h) }
         return Config(mode: .packaged,
                       serverDir: res.appendingPathComponent("app", isDirectory: true),
                       homeDir: home,
@@ -56,6 +59,14 @@ struct Config {
     }
 
     var url: URL { URL(string: "http://localhost:\(port)/")! }
+
+    /// Built with `bin/build-app.sh --dev`: marked in Info.plist. Older dev builds carry no
+    /// bundled Node, which a release build always has.
+    static var isDevBuild: Bool {
+        if let flag = Bundle.main.object(forInfoDictionaryKey: "InlineDevBuild") as? Bool { return flag }
+        let node = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/node").path
+        return !FileManager.default.isExecutableFile(atPath: node)
+    }
 }
 
 /// Finds a system Node for dev mode. GUI apps get a minimal PATH, so look in the usual places.
@@ -99,7 +110,7 @@ func findSystemNode() -> String? {
 
 enum PingResult {
     case none                                  // nothing answered
-    case inline(home: String?, pid: Int?)      // an Inline server (home nil = old server without details)
+    case inline(home: String?, pid: Int?, version: String?) // an Inline server (home nil = old server without details)
     case other                                 // something else answered
 }
 
@@ -121,9 +132,9 @@ func ping(port: Int, timeout: TimeInterval = 1.0) -> PingResult {
               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               obj["ok"] as? Bool == true else { result = .other; return }
         if let app = obj["app"] as? String {
-            result = app == "inline" ? .inline(home: obj["home"] as? String, pid: obj["pid"] as? Int) : .other
+            result = app == "inline" ? .inline(home: obj["home"] as? String, pid: obj["pid"] as? Int, version: obj["version"] as? String) : .other
         } else {
-            result = .inline(home: nil, pid: nil) // pre-0.2 server: { ok: true }
+            result = .inline(home: nil, pid: nil, version: nil) // pre-0.2 server: { ok: true }
         }
     }.resume()
     _ = sem.wait(timeout: .now() + timeout + 0.5)
@@ -175,9 +186,17 @@ final class StartingView: NSView {
         spinner.controlSize = .small
         spinner.appearance = NSAppearance(named: .darkAqua)
         spinner.startAnimation(nil)
-        let stack = NSStackView(views: [spinner, label])
-        stack.orientation = .horizontal
-        stack.spacing = 10
+        let row = NSStackView(views: [spinner, label])
+        row.orientation = .horizontal
+        row.spacing = 10
+        let logo = NSImageView(image: NSApp.applicationIconImage ?? NSImage())
+        logo.imageScaling = .scaleProportionallyUpOrDown
+        logo.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([logo.widthAnchor.constraint(equalToConstant: 84), logo.heightAnchor.constraint(equalToConstant: 84)])
+        let stack = NSStackView(views: [logo, row])
+        stack.orientation = .vertical
+        stack.alignment = .centerX
+        stack.spacing = 14
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
         NSLayoutConstraint.activate([
@@ -301,9 +320,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
     func startServer() {
         // 1. Reuse an Inline that already runs with our data folder.
         var port = config.port
-        switch ping(port: port) {
-        case .inline(let home, _):
+        switch ping(port: port, timeout: 2.0) {
+        case .inline(let home, let pid, let version):
             if samePath(home, config.homeDir) || (home == nil && config.mode == .dev) {
+                // An older (or newer) Inline left running after an update: replace it, so
+                // the code that runs is the one that was just installed.
+                if config.mode == .packaged, let v = version, v != appVersion {
+                    if !replaceRunning(port: port, pid: pid) {
+                        return fail("An older Inline (\(v)) is still running and didn't stop. Quit it from Activity Monitor (it shows as “node”) and open Inline again.")
+                    }
+                    if !portIsFree(port) { port = config.port == kDefaultPort ? kFallbackPort : config.port + 1 }
+                    break
+                }
                 return attach(port: port, owned: false)
             }
             return DispatchQueue.main.async { self.otherInlineRunning(port: port, home: home) }
@@ -314,7 +342,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         }
         if port != config.port {
             switch ping(port: port) {
-            case .inline(let home, _) where samePath(home, config.homeDir):
+            case .inline(let home, _, _) where samePath(home, config.homeDir):
                 return attach(port: port, owned: false)
             case .none where portIsFree(port):
                 break
@@ -405,12 +433,59 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
 
     func serverExited(code: Int32) {
         if quitting { return }
+        if !serverReady && code == kExitLocked {
+            // Another Inline already writes to this data folder (it may have been too busy
+            // to answer the first ping). Use that one instead of failing.
+            DispatchQueue.global(qos: .userInitiated).async { self.attachToLockHolder() }
+            return
+        }
         if serverReady {
             // Quit from inside the app (or the server stopped): the app goes too.
             NSApp.terminate(nil)
         } else {
             fail("The Inline server stopped while starting (exit code \(code)).\n\n\(logTail())")
         }
+    }
+
+    /// Asks a running Inline on our data folder to quit, then waits for it to be gone.
+    func replaceRunning(port: Int, pid: Int?) -> Bool {
+        var req = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/api/quit")!)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 3
+        let sem = DispatchSemaphore(value: 0)
+        URLSession(configuration: .ephemeral).dataTask(with: req) { _, _, _ in sem.signal() }.resume()
+        _ = sem.wait(timeout: .now() + 4)
+        let gone = { () -> Bool in
+            if case .inline = ping(port: port, timeout: 0.5) { return false }
+            if let pid = pid, kill(pid_t(pid), 0) == 0 { return false }
+            return true
+        }
+        let deadline = Date().addingTimeInterval(8)
+        while Date() < deadline { if gone() { return true }; usleep(200_000) }
+        // Still there: SIGTERM saves and exits too.
+        if let pid = pid, pid > 0 { kill(pid_t(pid), SIGTERM) }
+        let deadline2 = Date().addingTimeInterval(4)
+        while Date() < deadline2 { if gone() { return true }; usleep(200_000) }
+        return false
+    }
+
+    /// Our server exited because data/server.lock belongs to another live Inline: attach to it.
+    func attachToLockHolder() {
+        let lock = config.homeDir.appendingPathComponent("data/server.lock")
+        var port: Int?
+        if let d = try? Data(contentsOf: lock),
+           let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any] { port = obj["port"] as? Int }
+        guard let p = port, p > 0 else {
+            return fail("Another Inline is already using this data folder (\(config.homeDir.path)) but isn't answering. Quit it and open Inline again.")
+        }
+        let deadline = Date().addingTimeInterval(20)
+        while Date() < deadline {
+            if case .inline(let home, _, _) = ping(port: p, timeout: 2.0), samePath(home, config.homeDir) {
+                return attach(port: p, owned: false)
+            }
+            usleep(500_000)
+        }
+        fail("Another Inline is already using this data folder (\(config.homeDir.path)) but isn't answering. Quit it and open Inline again.")
     }
 
     func logTail() -> String {

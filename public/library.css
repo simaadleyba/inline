@@ -37,7 +37,7 @@
 .node .ico { display: flex; flex: none; color: var(--muted); }
 .node.active .ico { color: var(--text); }
 .node .nm { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.node .ct { font: 10.5px var(--mono); color: var(--muted); }
+.node .ct { font: 10.5px var(--sans); color: var(--muted); }
 .drop-hover { outline: 1px dashed var(--accent); outline-offset: -1px; background: var(--accent-dim) !important; color: var(--text) !important; }
 body.dragging-paper .node.droppable, body.dragging-paper .folder.droppable { outline: 1px dashed var(--line-hi); outline-offset: -1px; }
 .side-foot { flex: none; width: 248px; padding: 8px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 1px; }
@@ -109,7 +109,7 @@ body.dragging-paper .node.droppable, body.dragging-paper .folder.droppable { out
 .folder:hover { border-color: var(--line-hi); }
 .folder .ico { display: flex; color: var(--text-2); }
 .folder .nm { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.folder .ct { font: 11px var(--mono); color: var(--muted); }
+.folder .ct { font: 11px var(--sans); color: var(--muted); }
 .folder.new { border-style: dashed; }
 .nm-input { flex: 1; min-width: 0; background: transparent; border: 0; outline: none; color: var(--text); font: 13px var(--sans); }
 

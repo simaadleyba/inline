@@ -13,9 +13,9 @@
       document.documentElement.setAttribute('data-theme', t);
     })();
   </script>
-  <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
-  <link rel="icon" href="/favicon-32.png?v=2" sizes="32x32" type="image/png">
-  <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+  <link rel="icon" href="/favicon.svg?v=3" type="image/svg+xml">
+  <link rel="icon" href="/favicon-32.png?v=3" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=3">
   <link rel="stylesheet" href="/vendor/pdfjs/web/pdf_viewer.css">
   <link rel="stylesheet" href="/vendor/katex/katex.min.css">
   <link rel="stylesheet" href="/styles.css">
@@ -289,11 +289,11 @@
     </div>
   </section>
 
-  <div id="stopped" hidden>
-    <div class="box">
-      <div class="st-mark"></div>
+  <div id="stopped" class="st-screen" hidden>
+    <div class="st-card">
+      <svg class="st-logo" viewBox="0 0 32 32" width="56" height="56" aria-hidden="true"><defs><linearGradient id="stb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#262a4a"/><stop offset="1" stop-color="#0c0c10"/></linearGradient><linearGradient id="stm" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8c9cff"/><stop offset="1" stop-color="#4f5ff0"/></linearGradient></defs><rect width="32" height="32" rx="8" fill="url(#stb)"/><rect x="5" y="4.5" width="22" height="23" rx="4" fill="#fff" fill-opacity="0.12" stroke="#fff" stroke-opacity="0.28" stroke-width="0.6"/><rect x="9" y="9" width="14" height="2.2" rx="1.1" fill="#fff" fill-opacity="0.45"/><rect x="8" y="13.6" width="16" height="5" rx="2" fill="url(#stm)"/><rect x="9" y="21" width="10" height="2.2" rx="1.1" fill="#fff" fill-opacity="0.45"/></svg>
       <h1>Inline is stopped</h1>
-      <p>Start it again whenever you need it. This page will pick up right where you were.</p>
+      <p>Start it again whenever you need it. This page picks up right where you were.</p>
       <a class="start" href="inline://start">Start Inline</a>
       <div class="alt">or click <b>Inline</b> in your Dock</div>
       <div class="wait">Waiting for Inline…</div>
@@ -302,6 +302,7 @@
   <div id="card-menu" class="menu ctx-menu" role="menu" hidden>
     <button type="button" class="mi" data-act="source" role="menuitem"><span class="mi-name">Go to Paper</span><span class="mi-end">↗</span></button>
     <button type="button" class="mi" data-act="bibtex" role="menuitem"><span class="mi-name">Copy BibTeX</span></button>
+    <button type="button" class="mi" data-act="hide" role="menuitem" title="Its highlights and notes are kept, and it comes back if the PDF does" hidden><span class="mi-name">Hide from Library</span></button>
   </div>
   <div id="toast" hidden></div>
   <script type="module" src="/app.js"></script>

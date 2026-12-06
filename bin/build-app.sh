@@ -114,9 +114,10 @@ stage_app() {
   step "Installing production dependencies"
   (cd "$stage" && npm ci --omit=dev --omit=optional --ignore-scripts --no-audit --no-fund --loglevel=error)
   # Trim what the server never serves or loads: source maps, type declarations, TS sources,
-  # pdf.js's legacy build.
+  # the minified copies of pdf.js. Its legacy build stays: older macOS needs it.
   find "$stage/node_modules" \( -name '*.map' -o -name '*.d.ts' -o -name '*.d.mts' -o -name '*.d.cts' \) -type f -delete
-  rm -rf "$stage/node_modules/pdfjs-dist/legacy" "$stage/node_modules/pdfjs-dist/types" \
+  find "$stage/node_modules/pdfjs-dist" -name '*.min.mjs' -type f -delete
+  rm -rf "$stage/node_modules/pdfjs-dist/legacy/web/images" "$stage/node_modules/pdfjs-dist/types" \
          "$stage/node_modules/@anthropic-ai/sdk/src" "$stage/node_modules/katex/src" "$stage/node_modules/katex/contrib"
   local native="$(find "$stage/node_modules" \( -name '*.node' -o -name '*.dylib' \) | head -1)"
   [[ -z "$native" ]] || die "native module found ($native); the app expects pure-JS dependencies"
@@ -143,6 +144,8 @@ assemble() { # arch dev(0|1) -> prints app path
   mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
   cp "$BUILD/$arch/Inline" "$app/Contents/MacOS/Inline"
   sed -e "s/__VERSION__/$VERSION/" -e "s/__BUILD__/$BUILD_NUMBER/" mac/Info.plist > "$app/Contents/Info.plist"
+  # Only dev builds honor the ServerDir/HomeDir overrides in macOS defaults.
+  if (( dev )); then plutil -insert InlineDevBuild -bool YES "$app/Contents/Info.plist"; fi
   plutil -lint -s "$app/Contents/Info.plist"
   printf 'APPL????' > "$app/Contents/PkgInfo"
   cp "$BUILD/Inline.icns" "$app/Contents/Resources/Inline.icns"
@@ -204,7 +207,7 @@ if (( DEV )); then
   defaults write "$BUNDLE_ID" HomeDir "$ROOT"
   $LSREGISTER -f "$DEST"
   step "Done. Open Inline from Applications or the Dock."
-  print "   To go back to a normal (packaged) app: defaults delete $BUNDLE_ID ServerDir; defaults delete $BUNDLE_ID HomeDir"
+  print "   A release DMG ignores these dev settings. To clear them: defaults delete $BUNDLE_ID ServerDir; defaults delete $BUNDLE_ID HomeDir"
   exit 0
 fi
 

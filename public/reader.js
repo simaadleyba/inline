@@ -18,8 +18,8 @@ const threadsEl = $('threads');
 const pageInput = $('page-input');
 
 const LABEL = { define: 'Define', explain: 'Explain', cite: 'Reference', ask: 'Ask', paper: 'Question' };
+const isPageNum = (n) => Number.isSafeInteger(n) && n > 0 && n <= 100000;
 const modelName = (id) => MODELS.find((m) => m.id === id)?.name || id;
-const modelLabel = (id) => MODELS.find((m) => m.id === id)?.label || id;
 
 const store = {
   get(k, d) { try { const v = localStorage.getItem('inline:' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
@@ -393,8 +393,8 @@ function buildThread(t, fresh) {
   el.dataset.id = t.id;
   el.innerHTML = `
     <div class="th-head">
-      <span class="th-mode">${LABEL[t.mode]}</span>
-      ${t.page ? `<button class="th-page" title="Go to page">p. ${t.page}</button>` : ''}
+      <span class="th-mode">${esc(Object.hasOwn(LABEL, t.mode) ? LABEL[t.mode] : '')}</span>
+      ${isPageNum(t.page) ? `<button class="th-page" title="Go to page">p. ${t.page}</button>` : ''}
       <span class="th-model"></span>
       <span class="th-more"></span>
       <button class="th-toggle" aria-expanded="${!t.collapsed}" title="${t.collapsed ? 'Expand' : 'Collapse'}">${CHEVRON}</button>
@@ -1026,7 +1026,7 @@ const menu = $('model-menu');
 let effortOpen = false;
 
 function renderPicker() {
-  $('model-name').textContent = modelLabel(picker.model);
+  $('model-name').textContent = modelName(picker.model);
   $('model-effort').textContent = EFFORTS.find((e) => e.id === picker.effort)?.name || '';
   $('model-web').innerHTML = GLOBE.replace(/width="14" height="14"/, 'width="16" height="16"');
   const wt = $('web-toggle');
@@ -1039,7 +1039,7 @@ function renderPicker() {
   menu.innerHTML =
     MODELS.map((m, i) => `
       <button type="button" class="mi" data-model="${m.id}">
-        <span class="mi-name">${m.label}</span><span class="mi-note">${m.note}</span>
+        <span class="mi-name">${m.name}</span><span class="mi-note">${m.note}</span>
         <span class="mi-end">${m.id === picker.model ? `<span class="ok">${check}</span>` : `<span class="key">${i + 1}</span>`}</span>
       </button>`).join('') +
     `<div class="msep"></div>

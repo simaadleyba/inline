@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Inline · not running</title>
-  <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMiAzMiI+CiAgPHJlY3Qgd2lkdGg9IjMyIiBoZWlnaHQ9IjMyIiByeD0iOCIgZmlsbD0iIzE0MTQxNyIvPgogIDxyZWN0IHg9IjYiIHk9IjgiIHdpZHRoPSIyMCIgaGVpZ2h0PSIzIiByeD0iMS41IiBmaWxsPSIjNTU1NTVjIi8+CiAgPHJlY3QgeD0iNiIgeT0iMTQiIHdpZHRoPSIyMCIgaGVpZ2h0PSI1IiByeD0iMiIgZmlsbD0iIzdiOGNmZiIvPgogIDxyZWN0IHg9IjYiIHk9IjIyIiB3aWR0aD0iMTMiIGhlaWdodD0iMyIgcng9IjEuNSIgZmlsbD0iIzU1NTU1YyIvPgo8L3N2Zz4K">
+  <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMiAzMiI+CiAgPGRlZnM+CiAgICA8bGluZWFyR3JhZGllbnQgaWQ9ImIiIHgxPSIwIiB5MT0iMCIgeDI9IjEiIHkyPSIxIj48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiMyNjJhNGEiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMwYzBjMTAiLz48L2xpbmVhckdyYWRpZW50PgogICAgPGxpbmVhckdyYWRpZW50IGlkPSJtIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMCI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjOGM5Y2ZmIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjNGY1ZmYwIi8+PC9saW5lYXJHcmFkaWVudD4KICA8L2RlZnM+CiAgPHJlY3Qgd2lkdGg9IjMyIiBoZWlnaHQ9IjMyIiByeD0iOCIgZmlsbD0idXJsKCNiKSIvPgogIDxyZWN0IHg9IjUiIHk9IjQuNSIgd2lkdGg9IjIyIiBoZWlnaHQ9IjIzIiByeD0iNCIgZmlsbD0iI2ZmZiIgZmlsbC1vcGFjaXR5PSIwLjEyIiBzdHJva2U9IiNmZmYiIHN0cm9rZS1vcGFjaXR5PSIwLjI4Ii8+CiAgPHJlY3QgeD0iOSIgeT0iOSIgd2lkdGg9IjE0IiBoZWlnaHQ9IjIuNCIgcng9IjEuMiIgZmlsbD0iI2ZmZiIgZmlsbC1vcGFjaXR5PSIwLjQ1Ii8+CiAgPHJlY3QgeD0iOCIgeT0iMTMuNiIgd2lkdGg9IjE2IiBoZWlnaHQ9IjUiIHJ4PSIyIiBmaWxsPSJ1cmwoI20pIi8+CiAgPHJlY3QgeD0iOSIgeT0iMjEiIHdpZHRoPSIxMCIgaGVpZ2h0PSIyLjQiIHJ4PSIxLjIiIGZpbGw9IiNmZmYiIGZpbGwtb3BhY2l0eT0iMC40NSIvPgo8L3N2Zz4K">
   <script>
     // Same theme as the app (inline:theme), before first paint.
     (function () {
@@ -15,39 +15,54 @@
     })();
   </script>
   <style>
-    :root { color-scheme: dark; --bg: #0a0a0b; --text: #ecebe6; --text-2: #b9b8b1; --muted: #7d7c77; --line: #232327; --chip: #18181b; --accent: #8c9cff; --accent-fill: #4453e8; }
-    :root[data-theme="light"] { color-scheme: light; --bg: #f4f4f6; --text: #171719; --text-2: #4d4d54; --muted: #84848d; --line: #e2e2e6; --chip: #ececef; --accent: #4453e8; }
+    :root { color-scheme: dark; --bg: #0a0a0b; --text: #ecebe6; --text-2: #b9b8b1; --muted: #7d7c77; --accent: #8c9cff; }
+    :root[data-theme="light"] { color-scheme: light; --bg: #f4f4f6; --text: #171719; --text-2: #4d4d54; --muted: #84848d; --accent: #4453e8; }
     * { box-sizing: border-box; }
     html, body { height: 100%; margin: 0; }
     body {
       background: var(--bg); color: var(--text);
       font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif;
       -webkit-font-smoothing: antialiased;
-      display: flex; flex-direction: column;
     }
-    header { height: 48px; display: flex; align-items: center; padding: 0 14px; border-bottom: 1px solid var(--line); }
-    .brand { display: flex; align-items: center; gap: 7px; font-weight: 650; font-size: 16px; letter-spacing: -0.02em; }
-    .mark { width: 4px; height: 17px; border-radius: 2px; background: var(--accent); box-shadow: 0 0 12px rgba(110, 128, 255, 0.55); }
-    main { flex: 1; display: flex; align-items: center; justify-content: center; padding: 24px 16px; }
-    .box { max-width: 420px; width: 100%; text-align: center; }
-    h1 { font-size: 22px; font-weight: 650; letter-spacing: -0.02em; margin: 0 0 10px; }
-    p { color: var(--text-2); margin: 0 0 24px; }
-    .start {
-      display: inline-flex; align-items: center; gap: 10px; height: 40px; padding: 0 20px;
-      border-radius: 9px; background: var(--accent-fill); color: #fff; font-weight: 600; text-decoration: none;
-    }
-    .start:hover { filter: brightness(1.06); }
-    .alt { margin-top: 18px; font-size: 13px; color: var(--muted); }
-    .alt code { font: 12px ui-monospace, "SF Mono", Menlo, monospace; color: var(--text-2); background: var(--chip); padding: 2px 6px; border-radius: 4px; }
-    .wait { margin-top: 28px; font: 12px ui-monospace, "SF Mono", Menlo, monospace; color: var(--muted); }
-    .wait::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-right: 8px; vertical-align: 1px; animation: pulse 1.2s infinite ease-in-out; }
-    @keyframes pulse { 50% { opacity: 0.2; } }
+.st-screen {
+  position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px 16px;
+  text-align: center; overflow: hidden; background: var(--bg);
+}
+.st-screen::before, .st-screen::after { content: ""; position: absolute; border-radius: 50%; pointer-events: none; filter: blur(70px); }
+.st-screen::before { width: 520px; height: 520px; left: calc(50% - 420px); top: calc(50% - 360px); background: rgba(68, 83, 232, 0.38); }
+.st-screen::after { width: 420px; height: 420px; left: calc(50% + 20px); top: calc(50% - 40px); background: rgba(140, 156, 255, 0.22); }
+:root[data-theme="light"] .st-screen::before { background: rgba(68, 83, 232, 0.22); }
+:root[data-theme="light"] .st-screen::after { background: rgba(140, 156, 255, 0.28); }
+.st-card {
+  position: relative; z-index: 1; width: 100%; max-width: 420px; padding: 36px 36px 30px; border-radius: 22px;
+  background: rgba(28, 28, 32, 0.58); border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow: 0 24px 60px -18px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  -webkit-backdrop-filter: blur(28px) saturate(180%); backdrop-filter: blur(28px) saturate(180%);
+}
+:root[data-theme="light"] .st-card {
+  background: rgba(255, 255, 255, 0.66); border-color: rgba(0, 0, 0, 0.08);
+  box-shadow: 0 24px 60px -18px rgba(30, 34, 80, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+.st-logo { display: block; margin: 0 auto 18px; border-radius: 14px; box-shadow: 0 10px 28px -8px rgba(68, 83, 232, 0.6); }
+.st-card h1 { font-size: 22px; font-weight: 650; letter-spacing: -0.02em; margin: 0 0 8px; color: var(--text); }
+.st-card p { color: var(--text-2); margin: 0 0 24px; }
+.st-card .start {
+  display: inline-flex; align-items: center; justify-content: center; height: 40px; padding: 0 22px; border-radius: 12px;
+  background: linear-gradient(180deg, #5a68ff, #4453e8); color: #fff; font-weight: 600; text-decoration: none;
+  box-shadow: 0 8px 22px -8px rgba(68, 83, 232, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+.st-card .start:hover { filter: brightness(1.07); }
+.st-card .alt { margin-top: 16px; font-size: 13px; color: var(--muted); }
+.st-card .wait { margin-top: 22px; padding-top: 16px; border-top: 1px solid rgba(127, 127, 140, 0.18); font-size: 12.5px; color: var(--muted); }
+.st-card .wait::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-right: 8px; vertical-align: 1px; animation: st-pulse 1.2s infinite ease-in-out; }
+@keyframes st-pulse { 50% { opacity: 0.2; } }
+@media (prefers-reduced-motion: reduce) { .st-card .wait::before { animation: none; } }
   </style>
 </head>
 <body>
-  <header><div class="brand"><span class="mark"></span>Inline</div></header>
-  <main>
-    <div class="box">
+  <main class="st-screen">
+    <div class="st-card">
+      <svg class="st-logo" viewBox="0 0 32 32" width="56" height="56" aria-hidden="true"><defs><linearGradient id="stb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#262a4a"/><stop offset="1" stop-color="#0c0c10"/></linearGradient><linearGradient id="stm" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8c9cff"/><stop offset="1" stop-color="#4f5ff0"/></linearGradient></defs><rect width="32" height="32" rx="8" fill="url(#stb)"/><rect x="5" y="4.5" width="22" height="23" rx="4" fill="#fff" fill-opacity="0.12" stroke="#fff" stroke-opacity="0.28" stroke-width="0.6"/><rect x="9" y="9" width="14" height="2.2" rx="1.1" fill="#fff" fill-opacity="0.45"/><rect x="8" y="13.6" width="16" height="5" rx="2" fill="url(#stm)"/><rect x="9" y="21" width="10" height="2.2" rx="1.1" fill="#fff" fill-opacity="0.45"/></svg>
       <h1>Inline isn't running</h1>
       <p>Start it and this page picks up right where you were.</p>
       <a class="start" href="inline://start">Start Inline</a>
