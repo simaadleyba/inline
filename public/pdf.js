@@ -1,14 +1,20 @@
 // Shared PDF.js setup and helpers.
-import * as pdfjsLib from '/vendor/pdfjs/build/pdf.mjs';
+//
+// The modern PDF.js build needs Safari 17.4+ (Promise.withResolvers, AbortSignal.any).
+// Older WebKit (macOS 13 without Safari updates) gets PDF.js's own legacy build.
+const MODERN = typeof Promise.withResolvers === 'function' && typeof AbortSignal?.any === 'function';
+const BASE = MODERN ? '/vendor/pdfjs/' : '/vendor/pdfjs/legacy/';
+const pdfjsLib = await import(BASE + 'build/pdf.mjs');
 
 globalThis.pdfjsLib = pdfjsLib; // pdf_viewer.mjs reads it from here
-pdfjsLib.GlobalWorkerOptions.workerSrc = '/vendor/pdfjs/build/pdf.worker.mjs';
+pdfjsLib.GlobalWorkerOptions.workerSrc = BASE + 'build/pdf.worker.mjs';
 
 export { pdfjsLib };
+export const pdfjsBuild = MODERN ? 'modern' : 'legacy';
 
 let viewerMod = null;
 export async function viewerLib() {
-  viewerMod ||= await import('/vendor/pdfjs/web/pdf_viewer.mjs');
+  viewerMod ||= await import(BASE + 'web/pdf_viewer.mjs');
   return viewerMod;
 }
 
